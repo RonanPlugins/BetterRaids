@@ -34,3 +34,56 @@ Base:
   NoProviders: '&cYour primary claim provider must be enabled and respected by BetterRTP for RTP Base!'
   NoClaims: '&cNo eligible claim or outside landing area was found within your search radius!'
   Failed: '&cUnable to start a base teleport. Please try again later.'
+
+# Standalone /raid commands; no BetterRTP formatting dependency.
+Raid:
+  Prefix: '&8[&cBetterRaids&8] &r'
+  Messages:
+    Help: |-
+      &e/raid start &7- Declare a raid against a nearby enemy claim
+      &e/raid invite <player> &7- Invite an attacker during preparation
+      &e/raid accept &7or &e/raid decline &7- Respond to an invitation
+      &e/raid defend <id> &7- Join as an owner/member
+      &e/raid status &7- Show your raid and time remaining
+      &e/raid leave &7or &e/raid surrender &7- Leave or end your raid
+    AdminHelp: '&e/raid admin list &7| &e/raid admin cancel <id> &7| &e/raid reload'
+    Permission: '&cYou do not have permission.'
+    PlayerOnly: '&cOnly players can use this command.'
+    Disabled: '&cStandalone raids are currently unavailable.'
+    Reloaded: '&aBetterRaids reloaded.'
+    ReloadedDisabled: '&eBetterRaids reloaded; standalone raids are unavailable.'
+    Empty: '&7No raids are in progress.'
+    Cancelled: '&aRaid cancelled.'
+    NotOnline: '&cThat player is not online.'
+    Started: '&eRaid declared against %claim%! Preparation: %seconds%s. Owners/members: /raid defend %id%'
+    Invitation: '&e%player% invited you to raid %claim%. /raid accept or /raid decline'
+    Invited: '&aInvited %player%.'
+    Joined: '&e%player% joined the attackers.'
+    Declined: '&7%player% declined your invitation.'
+    DeclinedSelf: '&7Invitation declined.'
+    Defending: '&e%player% joined the defenders.'
+    Left: '&7%player% left the raid.'
+    LeftSelf: '&7You left the raid.'
+    Active: '&cThe raid against %claim% is active for %seconds%s!'
+    Status: '&e%claim% &7(%id%) &f%phase% &7- %seconds%s | Attackers: %attackers% | Defenders: %defenders%'
+    BUSY: '&cYou or that player already belong to a raid.'
+    COOLDOWN: '&cThe attacker must wait %seconds%s before joining another raid.'
+    SHIELDED: '&cThat claim is shielded for %seconds%s.'
+    CLAIM_BUSY: '&cThat claim already has a raid.'
+    NO_RAID: '&cNo matching raid was found.'
+    NO_INVITE: '&cYou have no pending invitation.'
+    INVITED: '&cThat player already has a pending invitation.'
+    NOT_LEADER: '&cOnly the attacking leader can invite players.'
+    PREPARATION_ENDED: '&cThe preparation period has ended.'
+    TEAM_FULL: '&cThe attacker team and pending invitations are full.'
+    INVALID_TARGET: '&cNo eligible, unambiguous nearby enemy claim was found, or the claim changed.'
+    NO_DEFENDER: '&cAn eligible defender must be online.'
+    NOT_DEFENDER: '&cYou must be a verified owner or member to defend this claim.'
+    NOT_OWNER: '&cOnly the attacking leader or an enrolled claim owner can surrender.'
+    End:
+      EXPIRED: '&7The raid against %claim% has ended.'
+      SURRENDERED: '&eThe attackers surrendered the raid against %claim%.'
+      DEFENDER_SURRENDERED: '&eThe defending owner surrendered the raid against %claim%.'
+      CANCELLED: '&eThe raid against %claim% was cancelled.'
+      INVALID_TARGET: '&cThe raid against %claim% ended because the claim could not be revalidated.'
+      RELOADED: '&7The raid against %claim% ended because BetterRaids was reloaded.'

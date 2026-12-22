@@ -31,3 +31,21 @@ Base:
   # Case-insensitive provider:claim identifiers. See the README for names/IDs per provider.
   # Example: WorldGuard:spawn, Towny:ExampleTown, GriefPrevention:42.
   Blacklist: []
+
+# Standalone timed sessions; no claim protection rules are modified.
+Raids:
+  Enabled: true
+  # Time in seconds, 1-3600 before activation and 1-86400 active.
+  PreparationTime: 60
+  Duration: 900
+  # Leader included; 1-50. Invitations are available during preparation.
+  MaxAttackers: 5
+  # Per attacking player and per target claim, respectively; 0-2592000 seconds.
+  Cooldown: 3600
+  ShieldDuration: 86400
+  # Maximum horizontal distance from the claim boundary when declaring (1-256).
+  StartDistance: 64
+  # An explicit owner must be online to declare; at activation an enrolled member can also defend.
+  RequireOnlineDefenders: true
+  # Case-insensitive provider:claim identifiers, independent of Base.Blacklist.
+  Blacklist: []

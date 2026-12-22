@@ -1,0 +1,60 @@
+package me.SuperRonanCraft.BetterRaids.raid;
+
+import me.SuperRonanCraft.BetterRaids.claims.ClaimSnapshot;
+import org.bukkit.configuration.file.FileConfiguration;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+/** Seconds for time settings, horizontal blocks for the start distance. */
+public final class RaidSettings {
+    final boolean enabled, requireOnlineDefenders;
+    final int preparation, duration, maxAttackers, cooldown, shield, startDistance;
+    private final Set<String> blacklist;
+    private final boolean validTypes;
+
+    public RaidSettings(FileConfiguration config) {
+        boolean types = booleanOrMissing(config, "Enabled") && booleanOrMissing(config, "RequireOnlineDefenders");
+        for (String key : new String[]{"PreparationTime", "Duration", "MaxAttackers", "Cooldown", "ShieldDuration", "StartDistance"}) {
+            Object value = config.get("Raids." + key);
+            if (value != null && !(value instanceof Integer)) types = false;
+        }
+        Object list = config.get("Raids.Blacklist");
+        if (list != null) {
+            if (!(list instanceof java.util.List)) types = false;
+            else for (Object value : (java.util.List<?>) list) if (!(value instanceof String)) types = false;
+        }
+        validTypes = types;
+        enabled = config.getBoolean("Raids.Enabled", true);
+        preparation = config.getInt("Raids.PreparationTime", 60);
+        duration = config.getInt("Raids.Duration", 900);
+        maxAttackers = config.getInt("Raids.MaxAttackers", 5);
+        cooldown = config.getInt("Raids.Cooldown", 3600);
+        shield = config.getInt("Raids.ShieldDuration", 86400);
+        startDistance = config.getInt("Raids.StartDistance", 64);
+        requireOnlineDefenders = config.getBoolean("Raids.RequireOnlineDefenders", true);
+        Set<String> entries = new HashSet<>();
+        for (String entry : config.getStringList("Raids.Blacklist"))
+            entries.add(entry.trim().toLowerCase(Locale.ROOT));
+        blacklist = Collections.unmodifiableSet(entries);
+    }
+
+    boolean valid() {
+        return validTypes && preparation >= 1 && preparation <= 3600 && duration >= 1 && duration <= 86400
+                && maxAttackers >= 1 && maxAttackers <= 50 && cooldown >= 0 && cooldown <= 2592000
+                && shield >= 0 && shield <= 2592000 && startDistance >= 1 && startDistance <= 256;
+    }
+
+    private static boolean booleanOrMissing(FileConfiguration config, String key) {
+        Object value = config.get("Raids." + key);
+        return value == null || value instanceof Boolean;
+    }
+
+    boolean blacklisted(ClaimSnapshot claim) {
+        for (String id : claim.identifiers())
+            if (blacklist.contains((claim.key().provider().settingName() + ":" + id).toLowerCase(Locale.ROOT)))
+                return true;
+        return false;
+    }
+}

@@ -1,12 +1,12 @@
 # BetterRaids
 
-A free, standalone Minecraft plugin foundation for raid mechanics with optional BetterRTP integration. This initial extraction preserves the Near, Base and nearby-inventory functionality from [BetterRTP PR #290](https://github.com/RonanPlugins/BetterRTP/pull/290). It adds no new raid gameplay.
+A free, standalone Minecraft plugin foundation for raid mechanics with optional BetterRTP integration. This initial extraction preserves the Near, Base and nearby-inventory functionality from [BetterRTP PR #290](https://github.com/RonanPlugins/BetterRTP/pull/290). It also provides the first standalone, non-destructive timed raid lifecycle.
 
 ## Installation and current scope
 
 - Install `BetterRaids` in your server's `plugins/` directory along with one supported claim plugin. Configure the primary claim provider before restarting the server. BetterRTP is optional.
 - Install BetterRTP **3.7.6** (or a compatible newer version) to enable the existing `/rtp near` and `/rtp base` integrations, including the optional inventory menu. BetterRTP Addons is not required.
-- In standalone mode, the independent claim-discovery adapters and geometry are available as the groundwork for future raid mechanics, but there are currently **no standalone gameplay commands**. No random teleport engine is duplicated.
+- In standalone mode, use the independent `/raid` commands below. No random teleport engine is duplicated.
 - Exactly one primary claim provider is required. BetterRaids handles target discovery only through that provider; it never automatically selects a different installed plugin.
 - If moving from the experimental BetterRTPRaids module, stop the server, remove its old JAR, and copy its configuration/language files into `plugins/BetterRaids/`. The existing `betterrtp.raids.*` permissions are unchanged. Do not run both plugins together.
 - Restart the server after installing or removing BetterRTP or a claim plugin; hot-loading/unloading plugins is not supported.
@@ -41,7 +41,46 @@ mvn clean verify
 
 The build produces `target/BetterRaids-0.1.0-SNAPSHOT.jar` (Java 8 bytecode). GitHub Actions builds and uploads the JAR for CI review without creating a release. Claim API compatibility and live-server compatibility depend on the installed server and plugin versions.
 
-The rest of this README documents the optional BetterRTP integration.
+## Standalone raids (first gameplay foundation)
+
+Start a timed raid near the boundary of a player-owned enemy claim. BetterRaids creates a preparation phase, an attacking team, a defending team and an active phase, independent of BetterRTP. **This is non-destructive:** it does not override any protection flags, allow PvP or block/container access, teleport combatants, determine a winner, grant loot or modify claims. Those mechanics are intended for later updates.
+
+| Command | Usage |
+| --- | --- |
+| `/raid start` | Declare a raid against the nearest eligible claim. Stand outside its footprint and within the configured distance. Equally near claims are rejected rather than selected arbitrarily. |
+| `/raid invite <player>` | The attacking leader invites an online player during preparation. Pending invites occupy team slots. |
+| `/raid accept`, `/raid decline` | Respond to your pending invitation. Acceptance checks eligibility and cooldown again. |
+| `/raid defend <id>` | Join as a verified owner or member of the target claim. Online known owners receive the raid ID when it is declared. |
+| `/raid status` | Display your raid ID, target, phase, remaining seconds and team sizes. |
+| `/raid leave` | Leave the team. The attacking leader leaving ends the raid. |
+| `/raid surrender` | End the raid as its attacking leader or an enrolled, verified claim owner. No rewards or winner are recorded. |
+| `/raid admin list` | List current sessions and their IDs. |
+| `/raid admin cancel <id>` | End a session during either phase. |
+| `/raid reload` | Reload configuration and language. Ends existing raid sessions and revalidates the primary provider. |
+
+Grant `betterraids.raid.use` to players allowed to participate, and `betterraids.raid.admin` to trusted administrators. Both default to operators. Command and message handling uses standard Bukkit and the modern global/entity schedulers on Paper/Folia without relying on BetterRTP.
+
+```yaml
+Raids:
+  Enabled: true
+  PreparationTime: 60
+  Duration: 900
+  MaxAttackers: 5
+  Cooldown: 3600
+  ShieldDuration: 86400
+  StartDistance: 64
+  RequireOnlineDefenders: true
+  Blacklist:
+    - 'WorldGuard:spawn'
+```
+
+All times are seconds; StartDistance is measured horizontally in blocks (1–256). Preparation takes 1–3600 seconds; the active phase takes 1–86400 seconds. MaxAttackers includes the leader (1–50). Cooldown and ShieldDuration are 0–2592000 seconds; zero disables the respective post-raid restriction. The cooldown is per attacker across all worlds; the shield is per provider/world/claim ID. The raid blacklist is separate from Base.Blacklist and uses the same identifiers.
+
+The selected provider must identify the target as player-owned, with known owners, and classify an attacker as an outsider. Unknown memberships are rejected. Declaration requires an explicit known owner online by default; activation also accepts an online, enrolled and verified member. This is not a complete claim roster or an online/vanish protection system. Disconnects do not automatically end a session. The declaration location is a snapshot, not a requirement to remain there. Claim ownership/boundary and attacker eligibility are rechecked at activation; the leader/target are periodically verified thereafter. If the target disappears, becomes unverified, or the primary provider fails, the session ends without bypassing protection. Other installed claim plugins remain independent.
+
+Cooldown reservations begin when an attacker joins and end after the session plus the configured cooldown. A shield is reserved when the raid becomes active, not when it is declared. Ending a session normally starts the configured post-raid deadlines immediately; attackers who leave early retain their original cooldown reservation. Deadlines are stored locally in `raid-state.properties` using atomic replacement. Clean shutdown/reload ends sessions rather than resuming them. After an unexpected shutdown, the conservative reserved deadlines remain (up to the original scheduled end plus the configured restriction). Storage failure disables the raid engine instead of silently resetting restrictions. Fix the storage problem and use `/raid reload`. Do not edit the ledger while the server is running. This is not cross-server synchronization.
+
+The remaining sections document optional BetterRTP integration.
 
 ## Near
 
