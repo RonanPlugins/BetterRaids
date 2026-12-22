@@ -1,5 +1,9 @@
 package me.SuperRonanCraft.BetterRaids;
 
+import me.SuperRonanCraft.BetterRaids.claims.ClaimLookupException;
+import me.SuperRonanCraft.BetterRaids.claims.ClaimQuery;
+import me.SuperRonanCraft.BetterRaids.claims.ClaimService;
+import me.SuperRonanCraft.BetterRaids.claims.ClaimSnapshot;
 import me.SuperRonanCraft.BetterRTP.BetterRTP;
 import me.SuperRonanCraft.BetterRTP.player.commands.RTPCommand;
 import me.SuperRonanCraft.BetterRTP.player.commands.RTPCommandHelpable;
@@ -18,6 +22,7 @@ import org.bukkit.WorldBorder;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -68,7 +73,7 @@ final class BaseCommand implements RTPCommand, RTPCommandHelpable {
             return;
         }
         try {
-            Search search = new Search(player, label, plugin.baseSettings());
+            Search search = new Search(player, label, plugin.baseSettings(), plugin.claims());
             if (pending.putIfAbsent(search.id, search) != null) {
                 plugin.send(player, "Base.Already", label);
                 return;
@@ -90,10 +95,11 @@ final class BaseCommand implements RTPCommand, RTPCommandHelpable {
         final String name, label;
         final World world;
         final BaseSettings settings;
+        final ClaimService claims;
         final double x, z, borderMinX, borderMinZ, borderMaxX, borderMaxZ;
 
-        Search(Player player, String label, BaseSettings settings) {
-            this.player = player; this.label = label; this.settings = settings;
+        Search(Player player, String label, BaseSettings settings, ClaimService claims) {
+            this.player = player; this.label = label; this.settings = settings; this.claims = claims;
             id = player.getUniqueId(); name = player.getName();
             world = player.getWorld();
             Location origin = player.getLocation();
@@ -105,37 +111,41 @@ final class BaseCommand implements RTPCommand, RTPCommandHelpable {
             borderMaxX = center.getX() + half; borderMaxZ = center.getZ() + half;
         }
 
-        boolean active() { return pending.get(id) == this && settings == plugin.baseSettings() && plugin.isEnabled(); }
+        boolean active() { return pending.get(id) == this && settings == plugin.baseSettings() && claims == plugin.claims() && plugin.isEnabled(); }
 
         void discover() {
             if (!active()) return;
             try {
-                if (!plugin.canUseRtpBase(plugin.primaryProvider())) { finish("Base.NoProviders"); return; }
-                List<ClaimGeometry.Claim> claims = BaseClaimProviders.discover(plugin, settings, world, id, name, x, z);
+                if (claims == null || !plugin.canUseRtpBase(claims.provider())) { finish("Base.NoProviders"); return; }
+                List<ClaimSnapshot> snapshots = claims.discover(new ClaimQuery(world, id, name, x, z, settings.searchRadius));
                 // Only pure immutable geometry is used off-thread.
                 AsyncHandler.async(() -> {
                     if (!active()) return;
                     try {
-                        if (claims.isEmpty()) { finish("Base.NoClaims"); return; }
-                        ClaimGeometry.Patch patch = ClaimGeometry.find(claims, settings, x, z,
+                        List<ClaimSnapshot> targets = new ArrayList<>(snapshots);
+                        targets.removeIf(claim -> !BaseTargetPolicy.eligible(claim, settings));
+                        if (targets.isEmpty()) { finish("Base.NoClaims"); return; }
+                        ClaimGeometry.Patch patch = ClaimGeometry.find(targets, settings, x, z,
                                 borderMinX, borderMinZ, borderMaxX, borderMaxZ, ThreadLocalRandom.current());
                         if (patch == null) finish("Base.NoClaims");
                         else AsyncHandler.syncAtEntity(player, () -> dispatch(patch), () -> pending.remove(id, this));
                     } catch (RuntimeException | LinkageError error) { fail(error); }
                 });
+            } catch (ClaimLookupException error) {
+                finish("Base.Failed");
             } catch (RuntimeException | LinkageError error) { fail(error); }
         }
 
         void dispatch(ClaimGeometry.Patch patch) {
             if (!active() || !pending.remove(id, this)) return;
-            if (!player.isOnline() || !plugin.isEnabled() || settings != plugin.baseSettings()) return;
+            if (!player.isOnline() || !plugin.isEnabled() || settings != plugin.baseSettings() || claims != plugin.claims()) return;
             try {
                 if (!world.equals(player.getWorld())) { plugin.send(player, "Messages.WorldChanged", label); return; }
                 if (!PermissionNode.USE.check(player) || !permission().check(player)) {
                     MessagesCore.NOPERMISSION.send(player, BaseCommand.this);
                     return;
                 }
-                if (!plugin.canUseRtpBase(patch.provider)) { plugin.send(player, "Base.NoProviders", label); return; }
+                if (!plugin.canUseRtpBase(patch.claim.provider())) { plugin.send(player, "Base.NoProviders", label); return; }
                 if (BetterRTP.getInstance().getRTP().getOperations().contains(id)) {
                     MessagesCore.ALREADY.send(player);
                     return;
@@ -158,7 +168,7 @@ final class BaseCommand implements RTPCommand, RTPCommandHelpable {
         void finish(String key) {
             try {
                 AsyncHandler.syncAtEntity(player, () -> {
-                    if (pending.remove(id, this) && settings == plugin.baseSettings() && plugin.isEnabled())
+                    if (pending.remove(id, this) && settings == plugin.baseSettings() && claims == plugin.claims() && plugin.isEnabled())
                         plugin.send(player, key, label);
                 }, () -> pending.remove(id, this));
             } catch (RuntimeException | LinkageError error) {

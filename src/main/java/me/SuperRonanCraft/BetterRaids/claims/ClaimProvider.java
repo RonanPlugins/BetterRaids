@@ -1,10 +1,10 @@
-package me.SuperRonanCraft.BetterRaids;
+package me.SuperRonanCraft.BetterRaids.claims;
 
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
 /** The supported primary claim providers, independent of BetterRTP. */
-enum ClaimProvider {
+public enum ClaimProvider {
     BETTERCLAIMS("BetterClaims"),
     TOWNY("Towny"),
     GRIEFPREVENTION("GriefPrevention"),
@@ -15,11 +15,11 @@ enum ClaimProvider {
 
     ClaimProvider(String name) { this.settingName = name; }
 
-    String settingName() { return settingName; }
+    public String settingName() { return settingName; }
 
-    Plugin findDependency() { return Bukkit.getPluginManager().getPlugin(settingName); }
+    public Plugin findDependency() { return Bukkit.getPluginManager().getPlugin(settingName); }
 
-    boolean available() {
+    public boolean available() {
         Plugin plugin = findDependency();
         return plugin != null && plugin.isEnabled();
     }

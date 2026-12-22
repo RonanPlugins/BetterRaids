@@ -1,4 +1,4 @@
-package me.SuperRonanCraft.BetterRaids;
+package me.SuperRonanCraft.BetterRaids.claims.providers;
 
 import org.bukkit.plugin.Plugin;
 
@@ -16,8 +16,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Public, read-only optional API access. Keep the many optional APIs out of the
- * addon classpath and resolve against the actual installed plugin (not Core's loader).
+ * Public, read-only optional API access. Keep optional APIs out of the
+ * BetterRaids classpath and resolve against the actual installed plugin (not Core's loader).
  * Cache exact method signatures for the duration of one discovery.
  */
 final class ClaimApi {

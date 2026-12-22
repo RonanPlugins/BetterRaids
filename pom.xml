@@ -81,5 +81,11 @@
             <!-- Raids only calls the claim APIs, never their metrics libraries. -->
             <exclusions><exclusion><groupId>org.bstats</groupId><artifactId>*</artifactId></exclusion></exclusions>
         </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>4.13.2</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

@@ -2,6 +2,7 @@ package me.SuperRonanCraft.BetterRaids;
 
 import org.bukkit.configuration.file.FileConfiguration;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -9,15 +10,17 @@ import java.util.Set;
 final class BaseSettings {
     final boolean enabled;
     final int searchRadius, minDistance, maxDistance;
-    final Set<String> blacklist = new HashSet<>();
+    private final Set<String> blacklist;
 
     BaseSettings(FileConfiguration config) {
         enabled = config.getBoolean("Base.Enabled", true);
         searchRadius = config.getInt("Base.SearchRadius", 5000);
         minDistance = config.getInt("Base.MinDistance", 10);
         maxDistance = config.getInt("Base.MaxDistance", 50);
+        Set<String> entries = new HashSet<>();
         for (String entry : config.getStringList("Base.Blacklist"))
-            blacklist.add(entry.trim().toLowerCase(Locale.ROOT));
+            entries.add(entry.trim().toLowerCase(Locale.ROOT));
+        blacklist = Collections.unmodifiableSet(entries);
     }
 
     boolean valid() {

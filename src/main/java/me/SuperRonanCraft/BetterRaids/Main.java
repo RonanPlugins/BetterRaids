@@ -1,5 +1,7 @@
 package me.SuperRonanCraft.BetterRaids;
 
+import me.SuperRonanCraft.BetterRaids.claims.ClaimProvider;
+import me.SuperRonanCraft.BetterRaids.claims.ClaimService;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
@@ -17,7 +19,7 @@ public final class Main extends JavaPlugin {
     private volatile BaseSettings baseSettings;
     private volatile YamlConfiguration lang;
     private volatile RaidIntegration integration;
-    private volatile ClaimProvider primaryProvider;
+    private volatile ClaimService claims;
 
     @Override
     public void onEnable() {
@@ -45,7 +47,7 @@ public final class Main extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        primaryProvider = null;
+        replaceClaims(null);
         detach();
     }
 
@@ -76,7 +78,12 @@ public final class Main extends JavaPlugin {
             return invalidProvider("No primary claim provider enabled. Enable exactly one in ProtectionPlugins.");
         if (!selected.available())
             return invalidProvider(selected.settingName() + " is selected but not installed or enabled.");
-        primaryProvider = selected;
+        try {
+            replaceClaims(ClaimService.open(selected, getLogger()));
+        } catch (RuntimeException | LinkageError error) {
+            getLogger().log(Level.SEVERE, "Could not initialize " + selected.settingName(), error);
+            return invalidProvider("Primary claim provider could not be initialized.");
+        }
         getLogger().info("Primary claim provider: " + selected.settingName());
         lang = loadLanguage();
         NearSettings next = new NearSettings(getConfig());
@@ -95,18 +102,30 @@ public final class Main extends JavaPlugin {
     }
 
     private boolean invalidProvider(String reason) {
-        primaryProvider = null;
+        replaceClaims(null);
         getLogger().severe(reason + " Disabling BetterRaids; correct config.yml and restart the server.");
         getServer().getPluginManager().disablePlugin(this);
         return false;
     }
 
-    ClaimProvider primaryProvider() { return primaryProvider; }
+    private void replaceClaims(ClaimService next) {
+        ClaimService previous = claims;
+        if (previous != null) previous.close();
+        claims = next;
+    }
+
+    ClaimService claims() { return claims; }
+
+    ClaimProvider primaryProvider() {
+        ClaimService current = claims;
+        return current == null ? null : current.provider();
+    }
 
     /** Keep claim targeting independent of Core, but never dispatch Base if Core cannot protect the destination. */
     boolean canUseRtpBase(ClaimProvider provider) {
         RaidIntegration current = integration;
-        return provider != null && provider == primaryProvider && provider.available()
+        ClaimService service = claims;
+        return provider != null && service != null && provider == service.provider() && service.available()
                 && current != null && current.respects(provider);
     }
 

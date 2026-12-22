@@ -1,5 +1,7 @@
 package me.SuperRonanCraft.BetterRaids;
 
+import me.SuperRonanCraft.BetterRaids.claims.ClaimProvider;
+
 import me.SuperRonanCraft.BetterRTP.BetterRTP;
 import me.SuperRonanCraft.BetterRTP.player.commands.RTPCommand;
 import me.SuperRonanCraft.BetterRTP.player.commands.types.CmdReload;

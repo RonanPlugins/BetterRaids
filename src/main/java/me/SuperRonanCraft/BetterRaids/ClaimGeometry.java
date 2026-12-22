@@ -1,6 +1,10 @@
 package me.SuperRonanCraft.BetterRaids;
 
 
+import me.SuperRonanCraft.BetterRaids.claims.ClaimArea;
+import me.SuperRonanCraft.BetterRaids.claims.ClaimSnapshot;
+import me.SuperRonanCraft.BetterRaids.claims.ClaimKey;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -12,69 +16,12 @@ final class ClaimGeometry {
     // A block center is at x+.5,z+.5. Core's bound validation accepts any position in that block.
     private static final double EDGE_MARGIN = 1.5;
 
-    static final class Area {
-        final double[] x, z;
-        final double minX, maxX, minZ, maxZ;
-
-        Area(double[] x, double[] z) {
-            this.x = x.clone();
-            this.z = z.clone();
-            double xl = Double.POSITIVE_INFINITY, xh = Double.NEGATIVE_INFINITY;
-            double zl = Double.POSITIVE_INFINITY, zh = Double.NEGATIVE_INFINITY;
-            for (int i = 0; i < x.length; i++) {
-                xl = Math.min(xl, x[i]); xh = Math.max(xh, x[i]);
-                zl = Math.min(zl, z[i]); zh = Math.max(zh, z[i]);
-            }
-            minX = xl; maxX = xh; minZ = zl; maxZ = zh;
-        }
-
-        static Area rectangle(double x1, double z1, double x2, double z2) {
-            return new Area(new double[]{x1, x2, x2, x1}, new double[]{z1, z1, z2, z2});
-        }
-
-        double boxDistance(double px, double pz) {
-            return Math.hypot(Math.max(0, Math.max(minX - px, px - maxX)),
-                    Math.max(0, Math.max(minZ - pz, pz - maxZ)));
-        }
-
-        double distance(double px, double pz) {
-            boolean inside = false;
-            double nearest = Double.POSITIVE_INFINITY;
-            for (int i = 0, j = x.length - 1; i < x.length; j = i++) {
-                if ((z[i] > pz) != (z[j] > pz)
-                        && px < (x[j] - x[i]) * (pz - z[i]) / (z[j] - z[i]) + x[i]) inside = !inside;
-                nearest = Math.min(nearest, segmentDistance(px, pz, x[j], z[j], x[i], z[i]));
-            }
-            return inside ? 0 : nearest;
-        }
-    }
-
-    static final class Claim {
-        final ClaimProvider provider;
-        final List<Area> areas;
-
-        Claim(ClaimProvider provider, List<Area> areas) {
-            this.provider = provider;
-            this.areas = Collections.unmodifiableList(new ArrayList<>(areas));
-        }
-
-        double distance(double x, double z) {
-            double distance = Double.POSITIVE_INFINITY;
-            for (Area area : areas) {
-                if (area.boxDistance(x, z) >= distance) continue;
-                distance = Math.min(distance, area.distance(x, z));
-                if (distance == 0) return 0;
-            }
-            return distance;
-        }
-    }
-
     static final class Patch {
-        final ClaimProvider provider;
+        final ClaimKey claim;
         final int x, z, radius;
 
-        Patch(ClaimProvider provider, int x, int z, int radius) {
-            this.provider = provider; this.x = x; this.z = z; this.radius = radius;
+        Patch(ClaimKey claim, int x, int z, int radius) {
+            this.claim = claim; this.x = x; this.z = z; this.radius = radius;
         }
     }
 
@@ -87,21 +34,21 @@ final class ClaimGeometry {
     }
 
     /** Choose a claim uniformly, then a bounded one-off landing circle near its edge. */
-    static Patch find(List<Claim> claims, BaseSettings settings, double ox, double oz,
+    static Patch find(List<ClaimSnapshot> claims, BaseSettings settings, double ox, double oz,
                       double borderMinX, double borderMinZ, double borderMaxX, double borderMaxZ, Random random) {
-        List<Claim> eligible = new ArrayList<>(claims);
+        List<ClaimSnapshot> eligible = new ArrayList<>(claims);
         eligible.removeIf(c -> c.distance(ox, oz) > settings.searchRadius);
         Collections.shuffle(eligible, random);
         int attempts = 0;
-        for (Claim claim : eligible) {
+        for (ClaimSnapshot claim : eligible) {
             if (attempts >= MAX_DRAWS) break;
             List<Edge> edges = new ArrayList<>();
             // A usable edge must lie no farther than SearchRadius + MaxDistance from the origin.
             double reach = (double) settings.searchRadius + settings.maxDistance;
-            for (Area a : claim.areas) {
+            for (ClaimArea a : claim.areas()) {
                 if (a.boxDistance(ox, oz) > reach) continue;
-                for (int i = 0, j = a.x.length - 1; i < a.x.length; j = i++) {
-                    Edge e = clip(a.x[j], a.z[j], a.x[i], a.z[i], ox, oz, reach);
+                for (int i = 0, j = a.vertices() - 1; i < a.vertices(); j = i++) {
+                    Edge e = clip(a.x(j), a.z(j), a.x(i), a.z(i), ox, oz, reach);
                     if (e != null) edges.add(e);
                 }
             }
@@ -124,7 +71,7 @@ final class ClaimGeometry {
                 double room = Math.min(settings.searchRadius - Math.hypot(cx - ox, cz - oz),
                         Math.min(distance - settings.minDistance, settings.maxDistance - distance));
                 int radius = (int) Math.min(MAX_PATCH, Math.floor(room - EDGE_MARGIN));
-                if (radius >= 1) return new Patch(claim.provider, x, z, radius);
+                if (radius >= 1) return new Patch(claim.key(), x, z, radius);
             }
         }
         return null;
@@ -141,9 +88,4 @@ final class ClaimGeometry {
         return low <= high ? new Edge(ax, az, dx, dz, low, high) : null;
     }
 
-    private static double segmentDistance(double px, double pz, double ax, double az, double bx, double bz) {
-        double dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
-        double t = len2 == 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2));
-        return Math.hypot(px - ax - t * dx, pz - az - t * dz);
-    }
 }
