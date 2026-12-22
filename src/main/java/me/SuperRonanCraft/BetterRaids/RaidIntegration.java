@@ -1,5 +1,7 @@
 package me.SuperRonanCraft.BetterRaids;
 
+import me.SuperRonanCraft.BetterRaids.claims.ClaimProvider;
+
 import org.bukkit.command.CommandSender;
 
 /** Optional integration boundary; no BetterRTP classes in its public signatures. */

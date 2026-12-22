@@ -1,4 +1,4 @@
-package me.SuperRonanCraft.BetterRaids;
+package me.SuperRonanCraft.BetterRaids.claims.providers;
 
 import org.bukkit.plugin.Plugin;
 
@@ -16,8 +16,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Public, read-only optional API access. Keep the many optional APIs out of the
- * addon classpath and resolve against the actual installed plugin (not Core's loader).
+ * Public, read-only optional API access. Keep optional APIs out of the
+ * BetterRaids classpath and resolve against the actual installed plugin (not Core's loader).
  * Cache exact method signatures for the duration of one discovery.
  */
 final class ClaimApi {
@@ -33,10 +33,6 @@ final class ClaimApi {
 
     Object staticCall(String owner, String method) throws ReflectiveOperationException {
         return call(type(owner), null, method, new Class<?>[0]);
-    }
-
-    Object staticCall(String owner, String method, Class<?> argType, Object arg) throws ReflectiveOperationException {
-        return call(type(owner), null, method, new Class<?>[]{argType}, arg);
     }
 
     Object get(Object target, String method) throws ReflectiveOperationException {
@@ -118,8 +114,4 @@ final class ClaimApi {
         throw new IllegalArgumentException("Unexpected claim collection type: " + value.getClass().getName());
     }
 
-    static Map<?, ?> map(Object value) {
-        if (value == null) return Collections.emptyMap();
-        return (Map<?, ?>) value;
-    }
 }

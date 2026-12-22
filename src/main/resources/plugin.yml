@@ -6,21 +6,11 @@ folia-supported: true
 
 softdepend:
   - BetterRTP
-  - WorldGuard
+  - BetterClaims
   - Towny
-  - Dominion
   - GriefPrevention
   - GriefDefender
-  - HuskClaims
-  - HuskTowns
-  - Lands
-  - Pueblos
-  - RedProtect
-  - Residence
-  - UltimateClaims
-  - XClaim
-  - Kingdoms
-  - Factions
+  - WorldGuard
 description: Raid foundations and optional BetterRTP teleport integrations.
 
 permissions:

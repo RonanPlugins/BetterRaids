@@ -31,6 +31,6 @@ Inventory:
 Base:
   Disabled: '&cRTP Base is currently disabled!'
   Already: '&cYou are already looking for a nearby claim!'
-  NoProviders: '&cNo supported protection plugin is enabled for RTP Base!'
+  NoProviders: '&cYour primary claim provider must be enabled and respected by BetterRTP for RTP Base!'
   NoClaims: '&cNo eligible claim or outside landing area was found within your search radius!'
   Failed: '&cUnable to start a base teleport. Please try again later.'
