@@ -35,10 +35,6 @@ final class ClaimApi {
         return call(type(owner), null, method, new Class<?>[0]);
     }
 
-    Object staticCall(String owner, String method, Class<?> argType, Object arg) throws ReflectiveOperationException {
-        return call(type(owner), null, method, new Class<?>[]{argType}, arg);
-    }
-
     Object get(Object target, String method) throws ReflectiveOperationException {
         return call(target.getClass(), target, method, new Class<?>[0]);
     }
@@ -118,8 +114,4 @@ final class ClaimApi {
         throw new IllegalArgumentException("Unexpected claim collection type: " + value.getClass().getName());
     }
 
-    static Map<?, ?> map(Object value) {
-        if (value == null) return Collections.emptyMap();
-        return (Map<?, ?>) value;
-    }
 }

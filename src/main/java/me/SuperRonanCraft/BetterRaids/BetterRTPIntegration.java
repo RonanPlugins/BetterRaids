@@ -60,7 +60,12 @@ final class BetterRTPIntegration implements RaidIntegration, Listener {
         inventoryViews.clear();
         unregister();
         if (near.enabled()) register(near);
-        if (base.enabled()) register(base);
+        if (base.enabled()) {
+            register(base);
+            if (!plugin.canUseRtpBase(plugin.primaryProvider()))
+                plugin.getLogger().warning("RTP Base requires an active BetterRTP protection hook for "
+                        + plugin.primaryProvider().settingName() + "; Base requests will be refused.");
+        }
     }
 
     @EventHandler
@@ -82,8 +87,13 @@ final class BetterRTPIntegration implements RaidIntegration, Listener {
 
     @Override
     public boolean respects(ClaimProvider provider) {
-        REGIONPLUGINS coreProvider = REGIONPLUGINS.valueOf(provider.name());
-        return coreProvider.getPlugin().isRespecting() && coreProvider.isEnabled();
+        // BetterClaims is not the old Pueblos plugin. Never treat the legacy hook
+        // as evidence of a live BetterClaims protection check.
+        for (REGIONPLUGINS coreProvider : REGIONPLUGINS.values()) {
+            if (coreProvider.name().equals(provider.name()))
+                return coreProvider.getPlugin().isRespecting() && coreProvider.isEnabled();
+        }
+        return false;
     }
 
     private void register(RTPCommand command) {

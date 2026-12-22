@@ -1,5 +1,14 @@
 Language-File: en.yml
 
+# Enable exactly one installed claim provider. BetterRaids disables itself if
+# none, more than one, or an unavailable provider is selected.
+ProtectionPlugins:
+  BetterClaims: false
+  Towny: false
+  GriefPrevention: false
+  GriefDefender: false
+  WorldGuard: false
+
 Near:
   Enabled: true
   # Horizontal block distance from a randomly selected player in your current world.

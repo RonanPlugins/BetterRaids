@@ -17,13 +17,14 @@ public final class Main extends JavaPlugin {
     private volatile BaseSettings baseSettings;
     private volatile YamlConfiguration lang;
     private volatile RaidIntegration integration;
+    private volatile ClaimProvider primaryProvider;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         if (!new File(getDataFolder(), "lang/en.yml").isFile())
             saveResource("lang/en.yml", false);
-        load();
+        if (!load()) return;
 
         Plugin core = getServer().getPluginManager().getPlugin("BetterRTP");
         if (core == null || !core.isEnabled()) {
@@ -44,6 +45,7 @@ public final class Main extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        primaryProvider = null;
         detach();
     }
 
@@ -58,8 +60,24 @@ public final class Main extends JavaPlugin {
         }
     }
 
-    void load() {
+    boolean load() {
         reloadConfig();
+        ClaimProvider selected = null;
+        for (ClaimProvider provider : ClaimProvider.values()) {
+            String path = "ProtectionPlugins." + provider.settingName();
+            if (!getConfig().isBoolean(path) && getConfig().get(path) != null)
+                return invalidProvider(path + " must be true or false.");
+            if (!getConfig().getBoolean(path, false)) continue;
+            if (selected != null)
+                return invalidProvider("Enable exactly one primary claim provider in ProtectionPlugins, not multiple.");
+            selected = provider;
+        }
+        if (selected == null)
+            return invalidProvider("No primary claim provider enabled. Enable exactly one in ProtectionPlugins.");
+        if (!selected.available())
+            return invalidProvider(selected.settingName() + " is selected but not installed or enabled.");
+        primaryProvider = selected;
+        getLogger().info("Primary claim provider: " + selected.settingName());
         lang = loadLanguage();
         NearSettings next = new NearSettings(getConfig());
         settings = next;
@@ -73,12 +91,23 @@ public final class Main extends JavaPlugin {
             getLogger().warning("Invalid Base distances; /rtp base disabled. Require 3 <= SearchRadius <= 30000000, MinDistance >= 0, and MaxDistance at least 5 greater than MinDistance (max 30000000).");
         RaidIntegration current = integration;
         if (current != null) current.reload();
+        return true;
     }
 
-    /** Without RTP, installed providers remain available for future standalone raid mechanics. */
-    boolean respects(ClaimProvider provider) {
+    private boolean invalidProvider(String reason) {
+        primaryProvider = null;
+        getLogger().severe(reason + " Disabling BetterRaids; correct config.yml and restart the server.");
+        getServer().getPluginManager().disablePlugin(this);
+        return false;
+    }
+
+    ClaimProvider primaryProvider() { return primaryProvider; }
+
+    /** Keep claim targeting independent of Core, but never dispatch Base if Core cannot protect the destination. */
+    boolean canUseRtpBase(ClaimProvider provider) {
         RaidIntegration current = integration;
-        return current == null || current.respects(provider);
+        return provider != null && provider == primaryProvider && provider.available()
+                && current != null && current.respects(provider);
     }
 
     private YamlConfiguration loadLanguage() {

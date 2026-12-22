@@ -58,16 +58,6 @@ final class ClaimDiscovery {
         return blocks(lo.getBlockX(), lo.getBlockZ(), hi.getBlockX(), hi.getBlockZ());
     }
 
-    ClaimGeometry.Area chunk(int cx, int cz) {
-        double bx = cx * 16.0, bz = cz * 16.0;
-        return ClaimGeometry.Area.rectangle(bx, bz, bx + 16, bz + 16);
-    }
-
-    void nearby(List<ClaimGeometry.Area> areas, ClaimGeometry.Area area) {
-        if (area != null && area.boxDistance(x, z) <= (double) settings.searchRadius + settings.maxDistance)
-            areas.add(area);
-    }
-
     void add(ClaimGeometry.Area area) {
         if (area != null) add(Collections.singletonList(area));
     }

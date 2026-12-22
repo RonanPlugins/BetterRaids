@@ -13,95 +13,41 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
-/** Optional adapters are loaded only after the available integration's provider policy and live dependency are confirmed. */
+/** Read only the configured primary claim provider; never fall back to another plugin. */
 final class BaseClaimProviders {
-    static final ClaimProvider[] SUPPORTED = {
-            ClaimProvider.WORLDGUARD, ClaimProvider.TOWNY, ClaimProvider.DOMINION,
-            ClaimProvider.GRIEFPREVENTION, ClaimProvider.GRIEFDEFENDER, ClaimProvider.HUSKCLAIMS,
-            ClaimProvider.HUSKTOWNS, ClaimProvider.LANDS, ClaimProvider.PUEBLOS,
-            ClaimProvider.REDPROTECT, ClaimProvider.RESIDENCE, ClaimProvider.ULTIMATECLAIMS,
-            ClaimProvider.XCLAIM, ClaimProvider.KINGDOMSX, ClaimProvider.FACTIONSUUID,
-            ClaimProvider.SABERFACTIONS
-    };
     private static final Set<ClaimProvider> WARNED = ConcurrentHashMap.newKeySet();
-
-    static boolean enabled(Main plugin, ClaimProvider provider) {
-        if (!plugin.respects(provider)) return false;
-        Plugin dependency = provider.findDependency();
-        return dependency != null && dependency.isEnabled();
-    }
 
     static List<ClaimGeometry.Claim> discover(Main plugin, BaseSettings settings, World world,
                                               UUID player, String name, double x, double z) {
-        List<ClaimGeometry.Claim> result = new ArrayList<>();
-        boolean factionsRead = false;
-        for (ClaimProvider provider : SUPPORTED) {
-            if (provider == ClaimProvider.KINGDOMSX || !enabled(plugin, provider)) continue;
-            if (provider == ClaimProvider.SABERFACTIONS && factionsRead) continue;
-            try {
-                switch (provider) {
-                    case WORLDGUARD: result.addAll(WorldGuardClaims.read(settings, world, player, name, x, z)); break;
-                    case TOWNY: result.addAll(TownyClaims.read(settings, world, player, x, z)); break;
-                    default:
-                        Plugin dependency = provider.findDependency();
-                        if (dependency == null || !dependency.isEnabled()) continue;
-                        ClaimDiscovery d = new ClaimDiscovery(plugin, dependency, provider, settings, world, player, name, x, z);
-                        switch (provider) {
-                            case DOMINION: RectangularClaimProviders.dominion(d); break;
-                            case GRIEFPREVENTION: RectangularClaimProviders.griefPrevention(d); break;
-                            case GRIEFDEFENDER: RectangularClaimProviders.griefDefender(d); break;
-                            case HUSKCLAIMS: RectangularClaimProviders.huskClaims(d); break;
-                            case PUEBLOS: RectangularClaimProviders.pueblos(d); break;
-                            case REDPROTECT: RectangularClaimProviders.redProtect(d); break;
-                            case RESIDENCE: RectangularClaimProviders.residence(d); break;
-                            case HUSKTOWNS: ChunkClaimProviders.huskTowns(d); break;
-                            case LANDS: ChunkClaimProviders.lands(d); break;
-                            case ULTIMATECLAIMS: ChunkClaimProviders.ultimateClaims(d); break;
-                            case XCLAIM: ChunkClaimProviders.xClaim(d); break;
-                            case FACTIONSUUID:
-                            case SABERFACTIONS:
-                                ChunkClaimProviders.factions(d); factionsRead = true; break;
-                            default: break;
-                        }
-                        result.addAll(d.results);
-                        break;
-                }
-                WARNED.remove(provider);
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-                // Skip the entire provider if its API is unavailable or incompatible. Do not
-                // use a partial footprint or fall back to inspecting/loading arbitrary chunks.
-                warn(plugin, provider, error);
-            }
-        }
-        return result;
-    }
-
-    // Kingdoms may read uncached kingdom records from its database; its public API
-    // recommends asynchronous enumeration. Capture the dependency/world on the global
-    // scheduler, then read only UUIDs, names and coordinate records off-thread.
-    static ClaimDiscovery prepareKingdoms(Main plugin, BaseSettings settings, World world, UUID player, String name, double x, double z) {
-        ClaimProvider provider = ClaimProvider.KINGDOMSX;
-        if (!enabled(plugin, provider)) return null;
+        ClaimProvider provider = plugin.primaryProvider();
+        if (provider == null) return Collections.emptyList();
         Plugin dependency = provider.findDependency();
-        return dependency == null || !dependency.isEnabled() ? null
-                : new ClaimDiscovery(plugin, dependency, provider, settings, world, player, name, x, z);
-    }
-
-    static void discoverKingdoms(Main plugin, ClaimDiscovery discovery, List<ClaimGeometry.Claim> result) {
-        if (discovery == null) return;
+        if (dependency == null || !dependency.isEnabled()) return Collections.emptyList();
         try {
-            ChunkClaimProviders.kingdoms(discovery);
-            result.addAll(discovery.results);
-            WARNED.remove(discovery.provider);
+            List<ClaimGeometry.Claim> result;
+            switch (provider) {
+                case WORLDGUARD: result = WorldGuardClaims.read(settings, world, player, name, x, z); break;
+                case TOWNY: result = TownyClaims.read(settings, world, player, x, z); break;
+                default:
+                    ClaimDiscovery d = new ClaimDiscovery(plugin, dependency, provider, settings, world, player, name, x, z);
+                    switch (provider) {
+                        case BETTERCLAIMS: RectangularClaimProviders.betterClaims(d); break;
+                        case GRIEFPREVENTION: RectangularClaimProviders.griefPrevention(d); break;
+                        case GRIEFDEFENDER: RectangularClaimProviders.griefDefender(d); break;
+                        default: throw new IllegalStateException("Unsupported primary provider: " + provider);
+                    }
+                    result = d.results;
+                    break;
+            }
+            WARNED.remove(provider);
+            return result;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            warn(plugin, discovery.provider, error);
+            // Discard partial results; never guess a claim footprint or try another provider.
+            if (WARNED.add(provider))
+                plugin.getLogger().log(Level.WARNING, "Could not discover " + provider.settingName()
+                        + " claims; no Base target will be selected.", error);
+            return Collections.emptyList();
         }
-    }
-
-    private static void warn(Main plugin, ClaimProvider provider, Throwable error) {
-        if (WARNED.add(provider))
-            plugin.getLogger().log(Level.WARNING, "Could not discover " + provider.settingName()
-                    + " claims; skipping this provider for RTP Base.", error);
     }
 
     private static final class WorldGuardClaims {

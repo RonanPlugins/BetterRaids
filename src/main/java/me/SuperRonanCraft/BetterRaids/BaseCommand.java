@@ -110,19 +110,12 @@ final class BaseCommand implements RTPCommand, RTPCommandHelpable {
         void discover() {
             if (!active()) return;
             try {
-                boolean providerAvailable = false;
-                for (ClaimProvider provider : BaseClaimProviders.SUPPORTED)
-                    if (BaseClaimProviders.enabled(plugin, provider)) { providerAvailable = true; break; }
-                if (!providerAvailable) { finish("Base.NoProviders"); return; }
+                if (!plugin.canUseRtpBase(plugin.primaryProvider())) { finish("Base.NoProviders"); return; }
                 List<ClaimGeometry.Claim> claims = BaseClaimProviders.discover(plugin, settings, world, id, name, x, z);
-                ClaimDiscovery kingdoms = BaseClaimProviders.prepareKingdoms(plugin, settings, world, id, name, x, z);
-                // Kingdoms provides a thread-safe data API and recommends off-thread enumeration.
-                // Apart from that API, only pure immutable geometry is used here.
+                // Only pure immutable geometry is used off-thread.
                 AsyncHandler.async(() -> {
                     if (!active()) return;
                     try {
-                        BaseClaimProviders.discoverKingdoms(plugin, kingdoms, claims);
-                        if (!active()) return;
                         if (claims.isEmpty()) { finish("Base.NoClaims"); return; }
                         ClaimGeometry.Patch patch = ClaimGeometry.find(claims, settings, x, z,
                                 borderMinX, borderMinZ, borderMaxX, borderMaxZ, ThreadLocalRandom.current());
@@ -142,7 +135,7 @@ final class BaseCommand implements RTPCommand, RTPCommandHelpable {
                     MessagesCore.NOPERMISSION.send(player, BaseCommand.this);
                     return;
                 }
-                if (!BaseClaimProviders.enabled(plugin, patch.provider)) { plugin.send(player, "Base.NoProviders", label); return; }
+                if (!plugin.canUseRtpBase(patch.provider)) { plugin.send(player, "Base.NoProviders", label); return; }
                 if (BetterRTP.getInstance().getRTP().getOperations().contains(id)) {
                     MessagesCore.ALREADY.send(player);
                     return;
