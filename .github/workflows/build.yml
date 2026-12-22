@@ -1,0 +1,32 @@
+name: Build BetterRaids
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Install pinned BetterRTP compile-time API
+        run: |
+          curl --fail --show-error --location --retry 3 --output /tmp/BetterRTP-3.7.6.jar https://github.com/RonanPlugins/BetterRTP/releases/download/v3.7.6/BetterRTP-3.7.6.jar
+          echo 'ed47fc813e4f6b5f4ea665f6ff36155e1421495e7e47981244b88b8b25dcac94  /tmp/BetterRTP-3.7.6.jar' | sha256sum --check
+          mvn -B install:install-file -Dfile=/tmp/BetterRTP-3.7.6.jar -DgroupId=me.SuperRonanCraft -DartifactId=BetterRTP -Dversion=3.7.6 -Dpackaging=jar -DgeneratePom=true
+      - name: Build plugin
+        run: mvn -B clean verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BetterRaids
+          path: target/BetterRaids-*.jar
+          if-no-files-found: error
