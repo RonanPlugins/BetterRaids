@@ -45,10 +45,12 @@ Raid:
       &e/raid accept &7or &e/raid decline &7- Respond to an invitation
       &e/raid defend <id> &7- Join as an owner/member
       &e/raid status &7- Show your raid and time remaining
+      &e/raid history [page] &7- Show your recent raid results
       &e/raid leave &7or &e/raid surrender &7- Leave or end your raid
-    AdminHelp: '&e/raid admin list &7| &e/raid admin cancel <id> &7| &e/raid reload'
+    AdminHelp: '&e/raid admin list &7| &e/raid admin history [page] &7| &e/raid admin cancel <id> &7| &e/raid reload'
     Permission: '&cYou do not have permission.'
     PlayerOnly: '&cOnly players can use this command.'
+    NotEligible: '&cYou must be alive in survival or adventure mode to declare a raid.'
     Disabled: '&cStandalone raids are currently unavailable.'
     Reloaded: '&aBetterRaids reloaded.'
     ReloadedDisabled: '&eBetterRaids reloaded; standalone raids are unavailable.'
@@ -80,10 +82,47 @@ Raid:
     NO_DEFENDER: '&cAn eligible defender must be online.'
     NOT_DEFENDER: '&cYou must be a verified owner or member to defend this claim.'
     NOT_OWNER: '&cOnly the attacking leader or an enrolled claim owner can surrender.'
+    Objective:
+      Mode:
+        CAPTURE_POINT:
+          Point: '&eCapture point: &f%world% %x%, %y%, %z% &7(radius %radius%, vertical ±%vertical% blocks)'
+          Instructions: '&7Attackers: control the point for %required%s uncontested. Defenders: contest the point until time expires.'
+      Progress: '&eObjective: &f%status% &7| &f%progress%/%required%s captured'
+      Status:
+        WAITING: 'Waiting'
+        INCOMPLETE: 'Awaiting player checks'
+        CAPTURING: 'Capturing'
+        CONTESTED: 'Contested'
+        DEFENDED: 'Defended'
+        CAPTURED: 'Captured'
+    BossBar:
+      Preparing: '&e%claim% &7| &fPreparation: %seconds%s'
+      Active: '&e%claim% &7| &f%status% %progress%/%required%s &7| &f%seconds%s left'
+    Combat:
+      Rules: '&7Raid combat restrictions apply inside the active objective zone. Existing server and claim protections still apply.'
+      Loss: '&e%player% lost a raid life (%losses%/%limit% lost, %remaining% remaining).'
+      Eliminated: '&c%player% has been eliminated from the raid.'
+      Lives: '&eRaid lives: &f%remaining%/%limit% &7(%losses% lost).'
+      EliminatedSelf: '&cYou are eliminated and cannot contribute to the objective or fight raid participants in the zone.'
+    History:
+      Disabled: '&cRaid history is disabled or unavailable.'
+      Empty: '&7No recorded raid results.'
+      Usage: '&cEnter a positive history page number.'
+      OutOfRange: '&cThat history page does not exist.'
+      Header: '&eRaid history &7(%page%/%pages%)'
+      Row: '&7%date% &f%claim% &7| %winner% &7(%reason%) &8%id%'
+    Winner:
+      ATTACKERS: '&cThe attackers won the raid against %claim%!'
+      DEFENDERS: '&aThe defenders won the raid against %claim%!'
     End:
-      EXPIRED: '&7The raid against %claim% has ended.'
+      OBJECTIVE_ATTACKERS_WON: '&eThe attackers completed the raid objective at %claim%.'
+      OBJECTIVE_DEFENDERS_WON: '&eThe defenders completed the raid objective at %claim%.'
+      DEFENDED: '&eTime ran out before the capture point at %claim% was captured.'
+      ATTACKERS_ELIMINATED: '&eAll remaining attackers at %claim% were eliminated.'
+      EXPIRED: '&7The raid against %claim% expired before activation.'
       SURRENDERED: '&eThe attackers surrendered the raid against %claim%.'
       DEFENDER_SURRENDERED: '&eThe defending owner surrendered the raid against %claim%.'
       CANCELLED: '&eThe raid against %claim% was cancelled.'
       INVALID_TARGET: '&cThe raid against %claim% ended because the claim could not be revalidated.'
       RELOADED: '&7The raid against %claim% ended because BetterRaids was reloaded.'
+      SHUTDOWN: '&7The raid against %claim% ended because BetterRaids shut down.'

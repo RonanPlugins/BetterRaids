@@ -49,3 +49,33 @@ Raids:
   RequireOnlineDefenders: true
   # Case-insensitive provider:claim identifiers, independent of Base.Blacklist.
   Blacklist: []
+  # Native boss bars (Minecraft 1.9+); chat commands still work without them.
+  BossBar: true
+  Objective:
+    Mode: CAPTURE_POINT
+    CapturePoint:
+      # Uncontested sampled seconds required; 1 to less than Raids.Duration.
+      Duration: 30
+      # Horizontal circle and vertical distance from the declaration point (1-32 each).
+      Radius: 5
+      VerticalTolerance: 4
+  # Optional additional restrictions; never bypass world PvP or claim protection.
+  Combat:
+    Enabled: false
+    FriendlyFire: false
+    ProtectNonParticipants: true
+    # Deaths inside the active objective zone (any cause); 0 = unlimited, otherwise 1-50.
+    DeathLimit: 0
+    # If lives are limited, an alive player disconnecting in the zone also loses a life.
+    CountDisconnectAsDeath: false
+  # Small, local, bounded history of completed and cancelled raid sessions.
+  History:
+    Enabled: true
+    MaxEntries: 250
+  # Optional administrator-owned console commands. Requires History.Enabled.
+  # Only eligible, online winning contributors receive rewards; none by default.
+  # No leading slash; include %player% or %uuid% in every command.
+  Rewards:
+    Enabled: false
+    Attackers: []
+    Defenders: []

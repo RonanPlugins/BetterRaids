@@ -92,6 +92,8 @@ final class RaidEngine {
         ledger.reserveAttacker(actor.id, raid.ends + raid.settings.cooldown * 1000L, now);
         raid.invitations.remove(actor.id);
         raid.attackers.put(actor.id, actor);
+        raid.knownParticipants.put(actor.id, actor);
+        raid.rosterChanged();
         return raid;
     }
 
@@ -108,6 +110,8 @@ final class RaidEngine {
                 || !RaidTargetPolicy.defending(fresh)) throw new RaidRejected(NOT_DEFENDER);
         clearInvitation(actor.id);
         raid.defenders.put(actor.id, actor);
+        raid.knownParticipants.put(actor.id, actor);
+        raid.rosterChanged();
     }
 
     boolean validAttacker(RaidSession raid, ClaimSnapshot fresh, UUID actor) {
@@ -125,10 +129,38 @@ final class RaidEngine {
         raid.phase = RaidSession.Phase.ACTIVE;
     }
 
+    /** A complete observation may advance a live objective only before the raid deadline. */
+    RaidSession.End advanceObjective(RaidSession raid, int attackers, int defenders, boolean complete, long now) {
+        if (byId(raid.id) != raid || raid.phase != RaidSession.Phase.ACTIVE) return null;
+        if (now >= raid.ends) return raid.timeout();
+        raid.objective.advance(attackers, defenders, complete);
+        switch (raid.objective.outcome()) {
+            case ATTACKERS_WIN: return RaidSession.End.OBJECTIVE_ATTACKERS_WON;
+            case DEFENDERS_WIN: return RaidSession.End.OBJECTIVE_DEFENDERS_WON;
+            default: return null;
+        }
+    }
+
+    /**
+     * Only the runtime's validated combat events call this. Retain losses for known
+     * participants who left between an entity-owned event and global processing.
+     */
+    boolean recordLoss(RaidSession raid, UUID actor, long occurredAt, long now) {
+        if (byId(raid.id) != raid || raid.phase != RaidSession.Phase.ACTIVE
+                || !raid.settings.combatEnabled || raid.settings.deathLimit == 0
+                || occurredAt < raid.preparationEnds || occurredAt >= raid.ends || now >= raid.ends
+                || !raid.knownParticipants.containsKey(actor) || raid.eliminated(actor)) return false;
+        raid.losses.put(actor, raid.losses(actor) + 1);
+        // Invalidate any position sample from before a death or disconnect.
+        raid.rosterChanged();
+        return true;
+    }
+
     void leave(RaidSession raid, UUID actor) {
         if (raid.leader.id.equals(actor)) throw new IllegalArgumentException("Leader must end the raid");
         raid.attackers.remove(actor);
         raid.defenders.remove(actor);
+        raid.rosterChanged();
         // A departing attacker's persisted reservation stays in force to prevent leave/rejoin abuse.
     }
 

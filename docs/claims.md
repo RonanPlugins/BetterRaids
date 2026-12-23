@@ -5,7 +5,7 @@ BetterRaids has one active claim provider, independent of BetterRTP. Keep upstre
 ## Layers
 
 ```text
-BetterRaids feature (Base, future raid mechanics)
+BetterRaids feature (Base, timed raid objectives)
          |
          |  ClaimQuery / ClaimSnapshot / ClaimKey
          v
@@ -69,7 +69,7 @@ Towny takes a two-pass world-local snapshot: identify nearby towns using bounds,
 3. For a new protection operation (e.g. check a player's ability to open a particular chest or temporarily permit a particular action), define a small operation-specific adapter contract using a live actor, location and action. Add implementations for the supported providers only after verifying equivalent semantics and safe scheduling. An unsupported, unresolved or failed operation must be explicit and fail closed; membership alone does not prove build/container/PvP access. Keep provider-specific calls inside the adapter layer.
 4. If adding a new integration later, implement `ClaimAdapter`, register its factory in `ClaimService.open()`, list it in the config and soft-dependencies, and verify canonical IDs, actor relationships, native geometry, failure semantics and relevant runtime versions. A feature should not need a new switch for each plugin.
 
-There is intentionally no placeholder protection bypass, generic allow/deny implementation or active raid state in the current read-only foundation. Define these contracts with the first real gameplay requirement rather than guessing flags across five APIs. The package is an internal architecture, not a versioned public API for other plugins.
+There is intentionally no placeholder protection bypass or generic allow/deny implementation in the read-only provider contract. Active raid state and capture objectives live outside the claim adapters. Define future protection-action contracts with a real gameplay requirement rather than guessing flags across five APIs. The package is an internal architecture, not a versioned public API for other plugins.
 
 ## Tests
 
@@ -82,6 +82,13 @@ Its command layer captures player locations on the player scheduler, reads nativ
 claim APIs on the global scheduler, and serializes session transitions. It records
 owner identity and the declaration anchor, revalidates roles before activation and
 periodically rechecks the target. The deadline ledger contains only cooldown/shield
-deadlines, never native provider records or mutable claim settings. No provider
-adapter may grant raid permissions in this phase. Future objective or permission
-features must introduce explicit capability contracts and live-provider tests.
+deadlines, never native provider records or mutable claim settings. Optional bounded
+raid history stores ended outcomes and participant UUIDs separately; command rewards
+revalidate winning participants against the provider before dispatch, never grant
+native protection exceptions. No provider
+adapter may grant raid permissions in this phase. The non-destructive capture point
+objective uses confirmed player presence and never changes claim data. Optional raid combat rules consume immutable raid-zone and
+roster snapshots to restrict existing player damage and track lives; they neither
+query native provider access from damage events nor undo native protection denials.
+Future permission features must introduce explicit capability contracts and live-provider tests. See the [objective developer guide](../wiki/Developer-Guide.md)
+for extending the gameplay lifecycle.
