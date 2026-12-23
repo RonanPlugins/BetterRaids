@@ -91,7 +91,7 @@ Cooldown reservations begin when an attacker joins and end after the session plu
 
 ### Capture point objective
 
-The first objective mode, `CAPTURE_POINT`, uses the attacking leader's exact declaration position (world and X/Y/Z) as a fixed capture point, with its center outside the claim. The declaration and status messages give participants the location. Capture begins only after preparation. To count, a player must be enrolled in the raid, online, alive, have the raid-use permission, be in survival or adventure mode, and be within the configured horizontal radius and vertical tolerance of the point in the same world. Claim owners/members must enroll through `/raid defend <id>`; merely standing at the point does not count.
+The first objective mode, `CAPTURE_POINT`, uses the attacking leader's exact declaration position (world and X/Y/Z) as a fixed capture point, with its center outside the claim. The declaration, activation, joining and status messages give participants the location and objective instructions. Capture begins only after preparation. To count, a player must be enrolled in the raid, online, alive, have the raid-use permission, be in survival or adventure mode, and be within the configured horizontal radius and vertical tolerance of the point in the same world. Claim owners/members must enroll through `/raid defend <id>`; merely standing at the point does not count.
 
 | Occupancy | Objective behavior |
 | --- | --- |

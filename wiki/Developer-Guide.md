@@ -16,7 +16,7 @@ BetterRaids separates its standalone raid runtime, objective state, claim-discov
 2. Register a configurator with the `RaidObjectives` registry, returning a validated immutable `Configured` factory, and reject unsupported modes explicitly. Validate inputs at the config boundary before creating sessions.
 3. Expose an immutable `ObjectiveZone` snapshot and consume freshly confirmed observations supplied by the runtime; never access live entities from a worker or from a different Folia ownership region. Missing and stale observations must not advance gameplay.
 4. Return generic `RaidObjective.Outcome` results and route wins/cancellations through the normal raid lifecycle so cooldowns, shields, announcements and boss bar cleanup remain consistent.
-5. Add localized messages and targeted tests for completion, contention, and any invalid inputs or missing data. Document the mode and its defaults in both README and the wiki.
+5. Add mode-specific localized `Raid.Messages.Objective.Mode.<MODE>.Point` and `Instructions` messages, and targeted tests for completion, contention, and any invalid inputs or missing data. Document the mode and its defaults in both README and the wiki.
 
 Protection overrides, PvP changes and reward payout are intentionally not part of the objective contract. Introducing such a capability requires explicit, provider-specific verified semantics rather than inferring permission from a membership snapshot.
 

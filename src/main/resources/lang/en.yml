@@ -82,7 +82,10 @@ Raid:
     NOT_DEFENDER: '&cYou must be a verified owner or member to defend this claim.'
     NOT_OWNER: '&cOnly the attacking leader or an enrolled claim owner can surrender.'
     Objective:
-      Point: '&eCapture point: &f%world% %x%, %y%, %z% &7(radius %radius%, vertical ±%vertical% blocks)'
+      Mode:
+        CAPTURE_POINT:
+          Point: '&eCapture point: &f%world% %x%, %y%, %z% &7(radius %radius%, vertical ±%vertical% blocks)'
+          Instructions: '&7Attackers: control the point for %required%s uncontested. Defenders: contest the point until time expires.'
       Progress: '&eObjective: &f%status% &7| &f%progress%/%required%s captured'
       Status:
         WAITING: 'Waiting'

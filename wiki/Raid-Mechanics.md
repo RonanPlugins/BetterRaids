@@ -8,7 +8,7 @@ A living attacker in survival or adventure mode with the raid-use permission sta
 
 The fixed capture point is the declaring player's exact X/Y/Z in that world at command time. Its center is outside the target claim. BetterRaids does not place a capture block/structure or particle marker or independently check terrain safety, accessibility, or whether the surrounding capture zone intersects claim borders. Choose a suitable accessible declaration location; protections still apply.
 
-The declaration notifies the attacking leader and known online owners with the raid ID, preparation time, and capture coordinates. Players use `/raid status` for the point's location and progress.
+The declaration notifies the attacking leader and known online owners with the raid ID, preparation time, and capture coordinates. The selected mode’s instructions explain how each team wins or contests the point. They appear at declaration, activation, when joining, and in `/raid status` alongside the coordinates and progress.
 
 A single attacker cannot join multiple raids; there can be only one raid per target claim.
 

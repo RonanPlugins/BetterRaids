@@ -180,7 +180,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                     if (settings.requireOnlineDefenders && !onlineOwner(target)) throw new RaidRejected(NO_DEFENDER);
                     RaidSession raid = engine.start(actor, anchor, target, settings, now);
                     broadcast(raid, "Started", "%claim%", target.name(), "%id%", raid.id.toString(), "%seconds%", String.valueOf(raid.settings.preparation));
-                    broadcast(raid, "Objective.Point", objectiveValues(raid));
+                    broadcast(raid, objectiveKey(raid, "Point"), objectiveValues(raid));
+                    broadcast(raid, objectiveKey(raid, "Instructions"), objectiveValues(raid));
                     showBossBar(raid, now);
                     break;
                 }
@@ -196,7 +197,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                     RaidSession raid = engine.requireInvitation(actor.id);
                     engine.accept(actor, fresh(raid, actor), now);
                     broadcast(raid, "Joined", "%player%", actor.name);
-                    reply.send("Objective.Point", objectiveValues(raid));
+                    reply.send(objectiveKey(raid, "Point"), objectiveValues(raid));
+                    reply.send(objectiveKey(raid, "Instructions"), objectiveValues(raid));
                     showBossBar(raid, now);
                     break;
                 }
@@ -210,7 +212,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                     RaidSession raid = requireRaid(args[1]);
                     engine.defend(raid, actor, fresh(raid, actor), now);
                     broadcast(raid, "Defending", "%player%", actor.name);
-                    reply.send("Objective.Point", objectiveValues(raid));
+                    reply.send(objectiveKey(raid, "Point"), objectiveValues(raid));
+                    reply.send(objectiveKey(raid, "Instructions"), objectiveValues(raid));
                     showBossBar(raid, now);
                     break;
                 }
@@ -310,7 +313,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                     }
                     engine.activate(raid, now);
                     broadcast(raid, "Active", "%claim%", raid.target.name(), "%seconds%", String.valueOf(raid.remaining(now)));
-                    broadcast(raid, "Objective.Point", objectiveValues(raid));
+                    broadcast(raid, objectiveKey(raid, "Point"), objectiveValues(raid));
+                    broadcast(raid, objectiveKey(raid, "Instructions"), objectiveValues(raid));
                 }
                 if (raid.phase == RaidSession.Phase.ACTIVE) {
                     RaidSession.End result = sampleObjective(raid);
@@ -395,6 +399,10 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         return !player.isDead() && (mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE);
     }
 
+    private static String objectiveKey(RaidSession raid, String key) {
+        return "Objective.Mode." + raid.objective.mode() + "." + key;
+    }
+
     private String[] objectiveValues(RaidSession raid) {
         RaidObjective objective = raid.objective;
         ObjectivePoint point = objective.point();
@@ -437,7 +445,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         reply.send("Status", "%id%", raid.id.toString(), "%claim%", raid.target.name(),
                 "%phase%", raid.phase.name(), "%seconds%", String.valueOf(raid.remaining(now())),
                 "%attackers%", String.valueOf(raid.attackers.size()), "%defenders%", String.valueOf(raid.defenders.size()));
-        reply.send("Objective.Point", objectiveValues(raid));
+        reply.send(objectiveKey(raid, "Point"), objectiveValues(raid));
+        reply.send(objectiveKey(raid, "Instructions"), objectiveValues(raid));
         reply.send("Objective.Progress", objectiveValues(raid));
     }
 

@@ -11,7 +11,7 @@ Use `/raid help` for the in-game reference. The player commands require `betterr
 | `/raid accept` | Accept your pending attacker invitation. The plugin verifies role, cooldown, and capacity again. |
 | `/raid decline` | Decline your pending invitation. |
 | `/raid defend <id>` | Enroll as a verified owner or member of the raid's target claim. Known online owners receive the raid ID in the declaration announcement. |
-| `/raid status` | See your raid's ID, target, phase, remaining time, team counts, objective point coordinates, and objective progress. |
+| `/raid status` | See your raid's ID, target, phase, remaining time, team counts, objective point coordinates, mode instructions, and objective progress. |
 | `/raid leave` | Leave your team. The leader leaving ends the raid. A departed attacker's original cooldown reservation continues. |
 | `/raid surrender` | Attacking leader or enrolled verified claim owner: surrender the raid. If active, the opposing side wins. |
 | `/raid admin list` | List current raids and IDs, including status. |

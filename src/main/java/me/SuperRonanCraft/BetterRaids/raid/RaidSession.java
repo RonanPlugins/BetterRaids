@@ -52,6 +52,7 @@ final class RaidSession {
     void rosterChanged() {
         rosterRevision++;
         observation = null;
+        if (phase == Phase.ACTIVE) objective.advance(0, 0, false);
     }
 
     long remaining(long now) {
