@@ -15,7 +15,7 @@ public class RaidEngineTest {
     private final UUID world = UUID.randomUUID(), owner = UUID.randomUUID();
     private final RaidActor leader = new RaidActor(UUID.randomUUID(), "leader");
     private final RaidActor guest = new RaidActor(UUID.randomUUID(), "guest");
-    private final RaidAnchor anchor = new RaidAnchor(world, 0, 0);
+    private final RaidAnchor anchor = new RaidAnchor(world, 0, 64, 0);
 
     private ClaimSnapshot claim(RaidActor actor, ClaimRelation relation, String id, UUID ownerId) {
         return new ClaimSnapshot(new ClaimKey(ClaimProvider.TOWNY, world, id), id,
@@ -28,6 +28,7 @@ public class RaidEngineTest {
         YamlConfiguration config = new YamlConfiguration();
         config.set("Raids.PreparationTime", 10);
         config.set("Raids.Duration", 20);
+        config.set("Raids.Objective.CapturePoint.Duration", 5);
         config.set("Raids.MaxAttackers", 2);
         config.set("Raids.Cooldown", 60);
         config.set("Raids.ShieldDuration", 90);
@@ -97,7 +98,7 @@ public class RaidEngineTest {
             assertEquals(relation == ClaimRelation.OUTSIDER,
                     RaidTargetPolicy.eligible(claim(leader, relation, "home", owner), settings));
         assertNull(RaidTargetPolicy.nearest(Arrays.asList(eligible, claim(leader, ClaimRelation.OUTSIDER, "other", owner)), anchor, settings));
-        assertNull(RaidTargetPolicy.nearest(Collections.singletonList(eligible), new RaidAnchor(world, 10, 2), settings));
+        assertNull(RaidTargetPolicy.nearest(Collections.singletonList(eligible), new RaidAnchor(world, 10, 64, 2), settings));
         YamlConfiguration config = new YamlConfiguration();
         config.set("Raids.Blacklist", Collections.singletonList("Towny:HOME"));
         assertFalse(RaidTargetPolicy.eligible(eligible, new RaidSettings(config)));
@@ -115,5 +116,85 @@ public class RaidEngineTest {
         assertThrows(java.io.IOException.class,
                 () -> engine.start(leader, anchor, claim(leader, ClaimRelation.OUTSIDER, "home", owner), settings(), NOW));
         assertTrue(engine.all().isEmpty());
+    }
+
+    @Test public void objectivesCannotAdvanceInPreparationAndTimeoutBeatsCapture() throws Exception {
+        Path file = Files.createTempDirectory("raid-objective-test").resolve("state");
+        RaidEngine engine = new RaidEngine(new RaidLedger(file, NOW));
+        RaidSession raid = engine.start(leader, anchor, claim(leader, ClaimRelation.OUTSIDER, "home", owner), settings(), NOW);
+        assertEquals(RaidSession.Side.NONE, raid.timeout().winner);
+        assertNull(engine.advanceObjective(raid, 1, 0, true, NOW));
+        assertEquals(0, raid.objective.progressSeconds());
+        engine.activate(raid, raid.preparationEnds);
+        assertEquals(RaidSession.Side.DEFENDERS, raid.timeout().winner);
+        for (int i = 0; i < 4; i++)
+            assertNull(engine.advanceObjective(raid, 1, 0, true, raid.preparationEnds + 1000L * (i + 1)));
+        assertEquals(4, raid.objective.progressSeconds());
+        assertEquals(RaidSession.End.DEFENDED, engine.advanceObjective(raid, 1, 0, true, raid.ends));
+        assertEquals(4, raid.objective.progressSeconds());
+    }
+
+    @Test public void captureWinsAndFinalizesExistingCooldownAndShield() throws Exception {
+        Path file = Files.createTempDirectory("raid-objective-test").resolve("state");
+        RaidEngine engine = new RaidEngine(new RaidLedger(file, NOW));
+        RaidSession raid = engine.start(leader, anchor, claim(leader, ClaimRelation.OUTSIDER, "home", owner), settings(), NOW);
+        engine.activate(raid, raid.preparationEnds);
+        assertNull(engine.advanceObjective(raid, 1, 1, true, raid.preparationEnds + 1000));
+        assertNull(engine.advanceObjective(raid, 1, 0, false, raid.preparationEnds + 2000));
+        assertEquals(0, raid.objective.progressSeconds());
+        for (int i = 0; i < 4; i++)
+            assertNull(engine.advanceObjective(raid, 1, 0, true, raid.preparationEnds + 3000 + i * 1000L));
+        long ended = raid.preparationEnds + 7000;
+        RaidSession.End result = engine.advanceObjective(raid, 1, 0, true, ended);
+        assertTrue(result != null);
+        assertEquals(RaidSession.Side.ATTACKERS, result.winner);
+        engine.end(raid, ended);
+        assertNull(engine.advanceObjective(raid, 1, 0, true, ended + 1000));
+        assertTrue(engine.all().isEmpty());
+        RaidLedger reopened = new RaidLedger(file, ended);
+        assertEquals(ended + 60000, reopened.cooldown(leader.id));
+        assertEquals(ended + 90000, reopened.shield(raid.target.key()));
+    }
+
+    @Test public void observationsRejectMissingStaleAndChangedRoster() throws Exception {
+        Path file = Files.createTempDirectory("raid-observation-test").resolve("state");
+        RaidEngine engine = new RaidEngine(new RaidLedger(file, NOW));
+        RaidSession raid = engine.start(leader, anchor, claim(leader, ClaimRelation.OUTSIDER, "home", owner), settings(), NOW);
+        RaidActor defender = new RaidActor(owner, "owner");
+        engine.defend(raid, defender, claim(defender, ClaimRelation.OWNER, "home", owner), NOW);
+        RaidObservation observation = new RaidObservation(raid, 0L);
+        Object leaderConnection = new Object();
+        observation.record(leader.id, leaderConnection, true);
+        observation.record(UUID.randomUUID(), null, false);
+        assertNull(observation.complete(raid, 1000000000L));
+        observation.record(defender.id, null, false);
+        assertFalse(observation.ready(100000000L));
+        assertNull(observation.complete(raid, 100000000L));
+        assertTrue(observation.ready(1000000000L));
+        assertTrue(observation.complete(raid, 1000000000L).get(leader.id).present);
+        assertEquals(leaderConnection, observation.complete(raid, 1000000000L).get(leader.id).connection);
+        assertFalse(observation.complete(raid, 1000000000L).get(defender.id).present);
+        assertNull(observation.complete(raid, 3000000000L));
+        engine.leave(raid, defender.id);
+        assertNull(observation.complete(raid, 1000000000L));
+    }
+
+    @Test public void objectiveConfigurationEnablesDefaultsAndRejectsInvalidModeOrDuration() {
+        YamlConfiguration config = new YamlConfiguration();
+        RaidSettings defaults = new RaidSettings(config);
+        assertTrue(defaults.valid());
+        assertTrue(defaults.bossBar);
+        assertEquals(30, defaults.objective(anchor).requiredSeconds());
+        config.set("Raids.Objective.Mode", "unknown");
+        assertFalse(new RaidSettings(config).valid());
+        config.set("Raids.Objective.Mode", "CAPTURE_POINT");
+        config.set("Raids.Duration", 30);
+        assertFalse(new RaidSettings(config).valid());
+        config.set("Raids.Objective.CapturePoint.Duration", 5);
+        config.set("Raids.BossBar", false);
+        RaidSettings custom = new RaidSettings(config);
+        assertTrue(custom.valid());
+        assertFalse(custom.bossBar);
+        assertEquals(5, custom.objective(anchor).requiredSeconds());
     }
 }

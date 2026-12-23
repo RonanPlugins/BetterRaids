@@ -7,6 +7,10 @@ import me.SuperRonanCraft.BetterRaids.claims.ClaimService;
 import me.SuperRonanCraft.BetterRaids.claims.ClaimSnapshot;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.GameMode;
+import me.SuperRonanCraft.BetterRaids.raid.objective.RaidObjective;
+import me.SuperRonanCraft.BetterRaids.raid.objective.ObjectivePoint;
+import me.SuperRonanCraft.BetterRaids.raid.objective.ObjectiveZone;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.Command;
@@ -34,6 +38,7 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
     private final BooleanSupplier reloadConfig;
     private final Function<String, String> text;
     private final RaidScheduler scheduler;
+    private final RaidBossBars bossBars;
     private RaidSettings settings;
     private ClaimService binding;
     private RaidEngine engine;
@@ -49,6 +54,7 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         this.text = text;
         this.settings = settings;
         scheduler = new RaidScheduler(plugin);
+        bossBars = new RaidBossBars(plugin, scheduler);
     }
 
     public synchronized void start() {
@@ -62,12 +68,16 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
     public synchronized void stop() {
         closed = true;
         try { if (cancelTicker != null) cancelTicker.run(); }
-        finally { closeSessions(false); engine = null; }
+        finally {
+            try { closeSessions(false); }
+            finally { engine = null; bossBars.close(); }
+        }
     }
 
     public synchronized void reload(RaidSettings next) {
         if (closed) return;
         closeSessions(true);
+        bossBars.clear();
         open(next);
     }
 
@@ -109,9 +119,10 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                 RaidActor actor = new RaidActor(player.getUniqueId(), player.getName());
                 boolean use = player.hasPermission(USE), admin = player.hasPermission(ADMIN);
                 RaidAnchor anchor = null;
-                if (input.length > 0 && input[0].equalsIgnoreCase("start")) {
+                if (use && input.length > 0 && input[0].equalsIgnoreCase("start")) {
+                    if (!eligiblePlayer(player)) { send(player, "NotEligible"); return; }
                     Location loc = player.getLocation();
-                    anchor = new RaidAnchor(loc.getWorld().getUID(), loc.getX(), loc.getZ());
+                    anchor = new RaidAnchor(loc.getWorld().getUID(), loc.getX(), loc.getY(), loc.getZ());
                 }
                 final RaidAnchor snapshot = anchor;
                 scheduler.global(() -> handle(actor, snapshot, use, admin, input, (key, values) -> tell(actor.id, key, values)));
@@ -158,7 +169,7 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
             if (!ready()) { reply.send("Disabled"); return; }
             long now = now();
             for (RaidSession raid : engine.all())
-                if (now >= raid.ends) finish(raid, RaidSession.End.EXPIRED);
+                if (now >= raid.ends) finish(raid, raid.timeout());
             if (args.length != (action.equals("invite") || action.equals("defend") ? 2 : 1)) {
                 reply.send("Help"); return;
             }
@@ -169,6 +180,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                     if (settings.requireOnlineDefenders && !onlineOwner(target)) throw new RaidRejected(NO_DEFENDER);
                     RaidSession raid = engine.start(actor, anchor, target, settings, now);
                     broadcast(raid, "Started", "%claim%", target.name(), "%id%", raid.id.toString(), "%seconds%", String.valueOf(raid.settings.preparation));
+                    broadcast(raid, "Objective.Point", objectiveValues(raid));
+                    showBossBar(raid, now);
                     break;
                 }
                 case "invite": {
@@ -183,6 +196,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                     RaidSession raid = engine.requireInvitation(actor.id);
                     engine.accept(actor, fresh(raid, actor), now);
                     broadcast(raid, "Joined", "%player%", actor.name);
+                    reply.send("Objective.Point", objectiveValues(raid));
+                    showBossBar(raid, now);
                     break;
                 }
                 case "decline": {
@@ -195,6 +210,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                     RaidSession raid = requireRaid(args[1]);
                     engine.defend(raid, actor, fresh(raid, actor), now);
                     broadcast(raid, "Defending", "%player%", actor.name);
+                    reply.send("Objective.Point", objectiveValues(raid));
+                    showBossBar(raid, now);
                     break;
                 }
                 case "status": status(engine.requireParticipation(actor.id), reply); break;
@@ -205,6 +222,7 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                         engine.leave(raid, actor.id);
                         broadcast(raid, "Left", "%player%", actor.name);
                         reply.send("LeftSelf");
+                        showBossBar(raid, now);
                     }
                     break;
                 }
@@ -276,7 +294,7 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
             if (validate) nextValidation = now + 10000;
             for (RaidSession raid : engine.all()) {
                 if (!ready()) { finish(raid, RaidSession.End.INVALID_TARGET); continue; }
-                if (now >= raid.ends) { finish(raid, RaidSession.End.EXPIRED); continue; }
+                if (now >= raid.ends) { finish(raid, raid.timeout()); continue; }
                 boolean activate = raid.phase == RaidSession.Phase.PREPARING && now >= raid.preparationEnds;
                 if (validate || activate) {
                     boolean valid = true;
@@ -292,9 +310,119 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                     }
                     engine.activate(raid, now);
                     broadcast(raid, "Active", "%claim%", raid.target.name(), "%seconds%", String.valueOf(raid.remaining(now)));
+                    broadcast(raid, "Objective.Point", objectiveValues(raid));
                 }
+                if (raid.phase == RaidSession.Phase.ACTIVE) {
+                    RaidSession.End result = sampleObjective(raid);
+                    if (result != null) { finish(raid, result); continue; }
+                }
+                showBossBar(raid, now);
             }
         } catch (IOException | RuntimeException | LinkageError error) { fail(error); }
+    }
+
+    /**
+     * Consume only the prior complete generation, then request the next one. Position,
+     * mode, life and permission are read on each entity owner; claims and state changes
+     * remain on the global scheduler. No cross-region waits or native locations retained.
+     */
+    private RaidSession.End sampleObjective(RaidSession raid) {
+        long nano = System.nanoTime();
+        RaidObservation previous = raid.observation;
+        // Very fast ticks must not replay or accelerate capture. Keep the generation until it is due.
+        if (previous != null && !previous.ready(nano)) return null;
+        raid.observation = null;
+        if (previous != null) {
+            Map<UUID, RaidObservation.Presence> samples = previous.complete(raid, nano);
+            int attackers = 0, defenders = 0;
+            boolean complete = samples != null;
+            boolean leaderValidated = false;
+            if (complete) {
+                for (Map.Entry<UUID, RaidObservation.Presence> entry : samples.entrySet()) {
+                    RaidObservation.Presence presence = entry.getValue();
+                    // A logout/reconnect changed the sampled connection. It is not a known absence.
+                    if (Bukkit.getPlayer(entry.getKey()) != presence.connection) { complete = false; break; }
+                    if (!presence.present) continue;
+                    boolean attacker = raid.attackers.containsKey(entry.getKey());
+                    RaidActor actor = attacker ? raid.attackers.get(entry.getKey()) : raid.defenders.get(entry.getKey());
+                    if (actor == null) { complete = false; break; }
+                    ClaimSnapshot current = fresh(raid, actor);
+                    // Unknown membership or changed ownership must not create a false uncontested window.
+                    if (current == null || current.relation() == ClaimRelation.UNKNOWN
+                            || !RaidTargetPolicy.sameOwners(raid.target, current)) {
+                        complete = false;
+                        break;
+                    }
+                    if (attacker && engine.validAttacker(raid, current, actor.id)) {
+                        attackers++;
+                        if (actor.id.equals(raid.leader.id)) leaderValidated = true;
+                    }
+                    else if (!attacker && RaidTargetPolicy.defending(current)) defenders++;
+                }
+            }
+            // Revalidate the leader and claim before any positive presence can affect an outcome.
+            if (complete && (attackers > 0 || defenders > 0) && !leaderValidated
+                    && !engine.validAttacker(raid, fresh(raid, raid.leader), raid.leader.id))
+                return RaidSession.End.INVALID_TARGET;
+            RaidSession.End result = engine.advanceObjective(raid, attackers, defenders, complete, now());
+            if (result != null) return result;
+        }
+
+        RaidObservation observation = new RaidObservation(raid, System.nanoTime());
+        raid.observation = observation;
+        // The mode provides its immutable observation geometry, not its mutable state.
+        ObjectiveZone zone = raid.objective.zone();
+        for (UUID id : raid.participants()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player == null) {
+                observation.record(id, null, false);
+                continue;
+            }
+            scheduler.player(player, () -> {
+                if (!player.isOnline() || !eligiblePlayer(player) || !player.hasPermission(USE)) {
+                    observation.record(id, player, false);
+                    return;
+                }
+                Location loc = player.getLocation();
+                observation.record(id, player, zone.contains(loc.getWorld().getUID(), loc.getX(), loc.getY(), loc.getZ()));
+            });
+        }
+        return null;
+    }
+
+    private static boolean eligiblePlayer(Player player) {
+        GameMode mode = player.getGameMode();
+        return !player.isDead() && (mode == GameMode.SURVIVAL || mode == GameMode.ADVENTURE);
+    }
+
+    private String[] objectiveValues(RaidSession raid) {
+        RaidObjective objective = raid.objective;
+        ObjectivePoint point = objective.point();
+        World world = Bukkit.getWorld(point.world);
+        String status = text.apply("Raid.Messages.Objective.Status." + objective.status().name());
+        return new String[]{
+                "%claim%", raid.target.name(), "%mode%", objective.mode(),
+                "%world%", world == null ? point.world.toString() : world.getName(),
+                "%x%", coordinate(point.x), "%y%", coordinate(point.y), "%z%", coordinate(point.z),
+                "%radius%", String.valueOf(objective.radius()), "%vertical%", String.valueOf(objective.verticalTolerance()),
+                "%progress%", String.valueOf(objective.progressSeconds()), "%required%", String.valueOf(objective.requiredSeconds()),
+                "%status%", status, "%seconds%", String.valueOf(raid.remaining(now()))
+        };
+    }
+
+    private static String coordinate(double value) {
+        return String.format(Locale.ROOT, "%.1f", value);
+    }
+
+    private void showBossBar(RaidSession raid, long now) {
+        if (!raid.settings.bossBar) return;
+        String key = raid.phase == RaidSession.Phase.PREPARING ? "BossBar.Preparing" : "BossBar.Active";
+        String title = format(key, objectiveValues(raid));
+        if (title.isEmpty()) { bossBars.remove(raid.id); return; }
+        double progress = raid.phase == RaidSession.Phase.PREPARING
+                ? (double) raid.remaining(now) / raid.settings.preparation
+                : (double) raid.objective.progressSeconds() / raid.objective.requiredSeconds();
+        bossBars.update(raid.id, raid.participants(), title, Math.max(0.0, Math.min(1.0, progress)));
     }
 
     private RaidSession requireRaid(String id) throws RaidRejected {
@@ -309,21 +437,28 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         reply.send("Status", "%id%", raid.id.toString(), "%claim%", raid.target.name(),
                 "%phase%", raid.phase.name(), "%seconds%", String.valueOf(raid.remaining(now())),
                 "%attackers%", String.valueOf(raid.attackers.size()), "%defenders%", String.valueOf(raid.defenders.size()));
+        reply.send("Objective.Point", objectiveValues(raid));
+        reply.send("Objective.Progress", objectiveValues(raid));
     }
 
     private void finish(RaidSession raid, RaidSession.End reason) throws IOException {
         engine.end(raid, now());
+        raid.observation = null;
+        bossBars.remove(raid.id);
         ended(raid, reason);
     }
 
     private void ended(RaidSession raid, RaidSession.End reason) {
         broadcast(raid, "End." + reason.name(), "%claim%", raid.target.name(), "%id%", raid.id.toString());
+        if (raid.phase == RaidSession.Phase.ACTIVE && reason.winner != RaidSession.Side.NONE)
+            broadcast(raid, "Winner." + reason.winner.name(), "%claim%", raid.target.name(), "%id%", raid.id.toString());
     }
 
     private void fail(Throwable error) {
         plugin.getLogger().log(Level.SEVERE, "Standalone raids stopped; check raid-state.properties and reload. Claim protections remain unchanged.", error);
         RaidEngine previous = engine;
         engine = null;
+        bossBars.clear();
         if (previous != null) {
             List<RaidSession> sessions = previous.all();
             previous.abandonAll();
@@ -355,10 +490,15 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
     }
 
     private void send(CommandSender sender, String key, String... values) {
+        String message = format(key, values);
+        if (!message.isEmpty())
+            sender.sendMessage(ChatColor.translateAlternateColorCodes('&', text.apply("Raid.Prefix")) + message);
+    }
+
+    private String format(String key, String... values) {
         String message = text.apply("Raid.Messages." + key);
-        if (message.isEmpty()) return;
         for (int i = 0; i + 1 < values.length; i += 2) message = message.replace(values[i], values[i + 1]);
-        sender.sendMessage(ChatColor.translateAlternateColorCodes('&', text.apply("Raid.Prefix") + message));
+        return ChatColor.translateAlternateColorCodes('&', message);
     }
 
     @Override

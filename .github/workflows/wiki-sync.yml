@@ -1,0 +1,76 @@
+name: Sync GitHub Wiki
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wiki/**'
+      - '.github/workflows/wiki-sync.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: betterraids-wiki-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Publish managed wiki pages
+        shell: bash
+        env:
+          WIKI_TOKEN: ${{ secrets.WIKI_SYNC_TOKEN || github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          wiki_dir="$(mktemp -d)"
+          trap 'rm -rf "$wiki_dir"' EXIT
+
+          # Authenticate with a scoped extra header, not a token embedded in the URL,
+          # remote configuration, or a credential file. Mask the encoded value too.
+          auth="$(printf 'x-access-token:%s' "$WIKI_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          export GIT_TERMINAL_PROMPT=0
+          unset WIKI_TOKEN auth
+
+          if ! git clone "https://github.com/$REPOSITORY.wiki.git" "$wiki_dir"; then
+            echo "::error::Unable to clone the GitHub Wiki. Enable Wikis in repository Settings, create and save the first Home page, and confirm the workflow token has wiki write access (or configure the optional WIKI_SYNC_TOKEN repository secret). Re-run this workflow after correcting the problem."
+            exit 1
+          fi
+
+          # Only overlay managed pages. Never remove unrelated remote wiki pages.
+          shopt -s nullglob
+          pages=(wiki/*.md)
+          if (( ${#pages[@]} == 0 )); then
+            echo "::error::No managed wiki pages found."
+            exit 1
+          fi
+          for page in "${pages[@]}"; do
+            cp -T --remove-destination -- "$page" "$wiki_dir/${page##*/}"
+            git -C "$wiki_dir" add -- "${page##*/}"
+          done
+
+          if git -C "$wiki_dir" diff --cached --quiet; then
+            echo "Wiki already up to date."
+            exit 0
+          fi
+
+          source_sha="$(git rev-parse HEAD)"
+          git -C "$wiki_dir" -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Sync documentation from $source_sha"
+          if ! git -C "$wiki_dir" push; then
+            echo "::error::Wiki push failed. Confirm token write permissions (or configure WIKI_SYNC_TOKEN if needed) and rerun; no force-push is performed."
+            exit 1
+          fi

@@ -49,3 +49,13 @@ Raids:
   RequireOnlineDefenders: true
   # Case-insensitive provider:claim identifiers, independent of Base.Blacklist.
   Blacklist: []
+  # Native boss bars (Minecraft 1.9+); chat commands still work without them.
+  BossBar: true
+  Objective:
+    Mode: CAPTURE_POINT
+    CapturePoint:
+      # Uncontested sampled seconds required; 1 to less than Raids.Duration.
+      Duration: 30
+      # Horizontal circle and vertical distance from the declaration point (1-32 each).
+      Radius: 5
+      VerticalTolerance: 4
