@@ -1,6 +1,6 @@
 # Raid mechanics
 
-BetterRaids supports non-destructive timed raids using a virtual capture objective. The selected claim provider remains authoritative for protection rules. BetterRaids does not bypass PvP, container or block protections, teleport combatants, award currency or loot, change ownership, or store match history.
+BetterRaids supports non-destructive timed raids using a virtual capture objective, with optional player damage rules and limited lives. The selected claim provider remains authoritative for protection rules. BetterRaids does not bypass PvP, container or block protections, teleport combatants, award currency or loot, change ownership, or store match history.
 
 ## 1. Declaration
 
@@ -20,7 +20,7 @@ The claim's owners/members must enroll with `/raid defend <id>`; they are not au
 
 ## 3. Active capture
 
-The first objective mode is `CAPTURE_POINT`. Only enrolled participants count toward occupancy. They must be online, alive, in survival or adventure mode, possess the raid-use permission, and be in the same world and within both the horizontal capture radius and vertical tolerance around the fixed point. Claim membership and eligibility are periodically rechecked. Other players (including non-enrolled claim owners) do not advance or contest the capture.
+The first objective mode is `CAPTURE_POINT`. Only enrolled participants count toward occupancy. They must be online, alive, not eliminated, in survival or adventure mode, possess the raid-use permission, and be in the same world and within both the horizontal capture radius and vertical tolerance around the fixed point. Claim membership and eligibility are periodically rechecked. Other players (including non-enrolled claim owners) do not advance or contest the capture.
 
 The default objective needs 30 credited seconds, a horizontal radius of 5 blocks, and vertical tolerance of 4 blocks. Configure these under `Raids.Objective.CapturePoint`.
 
@@ -35,23 +35,56 @@ The default objective needs 30 credited seconds, a horizontal radius of 5 blocks
 
 More attackers do not speed up capture. Progress is cumulative: a pause preserves earned capture seconds, and defenders do not erase them. There is no initial progress credit until the first complete confirmed sample with at least 900 ms elapsed since its start (normally 20 ticks). A round older than 2.5 seconds, or invalidated by a disconnect/reconnect changing a sampled player's connection, is discarded. Missed rounds, lag or delayed entity-scheduler callbacks do not retroactively earn time. Under lag, capture may take more wall-clock time than its configured credited duration. The active raid still has its configured real-time deadline. Presence checks are discrete samples, not continuous movement tracking.
 
-Players leaving the world, dying, changing to spectator/creative mode, going offline or leaving the raid stop contributing. Disconnecting does not by itself end the raid. An enrolled returning player can participate again if eligible; the raid session must still exist.
+Players leaving the world, dying, changing to spectator/creative mode, going offline or leaving the raid stop contributing. Disconnecting normally does not end the raid. An enrolled returning player can participate again if eligible and not eliminated; the raid session must still exist. Limited-life and disconnect rules are described below.
 
 ### Raid display
 
 With `Raids.BossBar: true`, enrolled participants can see raid preparation time, capture progress/state, and active time remaining in per-player boss bars on compatible servers. Servers without the boss bar API and configurations that disable it still have chat announcements and `/raid status`.
 
-## 4. Outcomes
+## 4. Optional raid combat
+
+Combat is off by default. Set `Raids.Combat.Enabled: true` to enable these rules for active raid sessions. The objective zone defines the combat area: for capture-point mode, this means the same world, horizontal capture radius and vertical tolerance.
+
+### Player damage rules
+
+The policy applies to direct player attacks and player-shot projectiles **when the victim is inside the active objective zone**. A ranged shooter may be outside the zone. At least one player must be enrolled in that raid.
+
+| Interaction | Result with default combat settings |
+| --- | --- |
+| Same-team participants | Blocked unless `FriendlyFire: true`. |
+| Opposing eligible participants | Left to the ordinary server and protection-plugin rules. |
+| Participant and non-participant (either direction) | Blocked unless `ProtectNonParticipants: false`. |
+| Eliminated player (even after leaving the raid) and a currently enrolled participant in that raid | Blocked regardless of friendly fire or non-participant settings. |
+| Two non-participants or self-damage | Unchanged. |
+| Outside the objective zone, during preparation, or after the active deadline | Unchanged. |
+
+Any applicable cancellation wins if two active raid zones overlap. BetterRaids never un-cancels a damage event: if the server or claim protection denies the damage, neither these settings nor raid enrollment permit it. Combat does not change global/world PvP, claim flags, block permissions, container permissions or ownership.
+
+The policy is not a complete anti-interference system. It does not cover pets, TNT, other indirect or environmental damage, non-damaging potion effects, or unrelated player interactions. Ordinary server protections continue to apply. Test the desired rules against your actual combat/protection plugins and server version.
+
+### Limited lives
+
+Set `Raids.Combat.DeathLimit` to 1–50 to limit each player's deaths in a particular raid. The default 0 means unlimited deaths and no elimination.
+
+- A life is lost only by an enrolled player inside the active objective zone. Any cause of death counts, including environmental damage.
+- A player who reaches the death limit is eliminated. They no longer occupy/contest the objective or participate in direct/player-shot combat against their raid's other participants inside the zone. Leaving does not clear the death count or elimination: even a former participant who was eliminated remains excluded from occupancy and is blocked from fighting currently enrolled participants inside that same raid's zone.
+- If all attackers are eliminated, defenders win immediately. Eliminating all defenders does not win the raid for attackers; the capture objective must still be completed.
+- BetterRaids does not force a respawn, teleport, kill, or additional item loss. Server death/respawn rules are unchanged.
+- `/raid status` includes the player's own death count/lives with a positive limit, and life loss/elimination notifications are announced. These counters are scoped to the live session; they are not persistent player statistics.
+
+If `CountDisconnectAsDeath: true` and the death limit is positive, leaving the server while alive inside the active zone consumes one life for that player. A player who is already dead is not charged another life merely for disconnecting. This includes involuntary connection loss: the server cannot reliably distinguish it from a deliberate disconnect. The event does not actually kill the player or remove items. A quit outside the zone, during preparation, with combat disabled, or with unlimited deaths does not cost a life. A player who has remaining lives can reconnect and continue if eligible and the raid is still active.
+
+## 5. Outcomes
 
 | Result | Condition |
 | --- | --- |
 | Attacker victory | Complete the capture point objective or the defending enrolled owner surrenders an active raid. |
-| Defender victory | The active raid time limit expires before capture, or the attacking leader surrenders/leaves an active raid. |
+| Defender victory | The active raid time limit expires before capture, the attacking leader surrenders/leaves an active raid, or limited lives eliminate every attacker. |
 | No winner | Preparation expires without activation, target/role validation fails, a raid is administratively cancelled, the server/plugin stops, configuration reloads, or preparation is surrendered. |
 
 No rewards, statistics, ownership changes, or persistent match history are attached to these outcomes. Claim protection remains unchanged throughout.
 
-## 5. Cooldowns and shields
+## 6. Cooldowns and shields
 
 Each attacker reserves a cooldown when joining, and the target claim's shield is reserved at activation. Normal session completion starts the configured post-raid restrictions at the end time. A departing attacker retains their initial cooldown reservation to prevent leaving/rejoining to bypass it. A raid ending during preparation does not impose an active-raid shield.
 

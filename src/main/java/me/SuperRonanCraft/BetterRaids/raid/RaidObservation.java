@@ -23,7 +23,7 @@ final class RaidObservation {
 
     RaidObservation(RaidSession raid, long started) {
         rosterRevision = raid.rosterRevision;
-        expected = Collections.unmodifiableSet(raid.participants());
+        expected = Collections.unmodifiableSet(raid.scoringParticipants());
         this.started = started;
     }
 

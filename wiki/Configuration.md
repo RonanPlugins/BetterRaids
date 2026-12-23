@@ -36,6 +36,12 @@ Raids:
       Duration: 30
       Radius: 5
       VerticalTolerance: 4
+  Combat:
+    Enabled: false
+    FriendlyFire: false
+    ProtectNonParticipants: true
+    DeathLimit: 0
+    CountDisconnectAsDeath: false
   Blacklist: []
 ```
 
@@ -54,9 +60,14 @@ Raids:
 | `Objective.CapturePoint.Duration` | 30 | Uncontested credited game seconds required to capture the point; one credit per complete 20-tick sampling round, no lag catch-up; integer from 1 to strictly less than the active raid duration (`Raids.Duration`). |
 | `Objective.CapturePoint.Radius` | 5 | Horizontal capture radius, in blocks; integer 1–32. |
 | `Objective.CapturePoint.VerticalTolerance` | 4 | Maximum vertical distance above/below the point, in blocks; integer 1–32. |
+| `Combat.Enabled` | false | Enable optional player damage restrictions and limited lives inside active objective zones. Does not enable PvP otherwise forbidden by the server/protection plugins. |
+| `Combat.FriendlyFire` | false | Allow same-team direct/player-shot damage when ordinary PvP rules permit. False denies it inside the relevant active zone. |
+| `Combat.ProtectNonParticipants` | true | Deny direct/player-shot damage between enrolled participants and non-participants inside the relevant active zone. |
+| `Combat.DeathLimit` | 0 | Deaths per enrolled player per raid; integer 0–50. Zero is unlimited. A death from any cause inside the active objective zone counts. |
+| `Combat.CountDisconnectAsDeath` | false | With a positive DeathLimit, count a living participant's disconnect inside the active objective zone as one death. Cannot distinguish deliberate quits from connection loss. |
 | `Blacklist` | [] | Case-insensitive provider:claim identifiers. Separate from Base.Blacklist. |
 
-Times are seconds; distances are blocks. Invalid settings or unknown objective modes disable standalone raids instead of silently running unexpected rules. Capture point is fixed at the player's declaration position; no physical blocks are created. See [Raid mechanics](Raid-Mechanics) for sampling and win conditions. Existing claims, other protection plugins and PvP configuration are never modified.
+Times are seconds; distances are blocks. Invalid settings or unknown objective modes disable standalone raids instead of silently running unexpected rules. Capture point is fixed at the player's declaration position; no physical blocks are created. See [Raid mechanics](Raid-Mechanics) for sampling and win conditions. Existing claims, other protection plugins and PvP configuration are never modified. Combat rules are disabled by default; enabling them only adds restrictions to allowed damage, never removes restrictions. See [Raid mechanics](Raid-Mechanics) for exact damage coverage, elimination and disconnect behavior.
 
 ### Example: fast, small-team raids
 
@@ -77,12 +88,18 @@ Raids:
       Duration: 20
       Radius: 4
       VerticalTolerance: 3
+  Combat:
+    Enabled: true
+    FriendlyFire: false
+    ProtectNonParticipants: true
+    DeathLimit: 3
+    CountDisconnectAsDeath: false
   Blacklist:
     - 'WorldGuard:spawn'
     - 'WorldGuard:market'
 ```
 
-Only blacklist identifiers from the selected provider are matched. Consult [Claim providers](Claim-Providers) for examples. Cooldowns and shields are stored locally in `raid-state.properties`, not in claim data. Do not edit the ledger while the plugin runs.
+In this example, participants have three lives while the raid is active. Disconnects do not consume lives, and normal server/protection PvP rules still apply. Only blacklist identifiers from the selected provider are matched. Consult [Claim providers](Claim-Providers) for examples. Cooldowns and shields are stored locally in `raid-state.properties`, not in claim data. Do not edit the ledger while the plugin runs.
 
 ## Optional BetterRTP features
 

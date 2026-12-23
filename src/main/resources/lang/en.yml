@@ -97,6 +97,12 @@ Raid:
     BossBar:
       Preparing: '&e%claim% &7| &fPreparation: %seconds%s'
       Active: '&e%claim% &7| &f%status% %progress%/%required%s &7| &f%seconds%s left'
+    Combat:
+      Rules: '&7Raid combat restrictions apply inside the active objective zone. Existing server and claim protections still apply.'
+      Loss: '&e%player% lost a raid life (%losses%/%limit% lost, %remaining% remaining).'
+      Eliminated: '&c%player% has been eliminated from the raid.'
+      Lives: '&eRaid lives: &f%remaining%/%limit% &7(%losses% lost).'
+      EliminatedSelf: '&cYou are eliminated and cannot contribute to the objective or fight raid participants in the zone.'
     Winner:
       ATTACKERS: '&cThe attackers won the raid against %claim%!'
       DEFENDERS: '&aThe defenders won the raid against %claim%!'
@@ -104,6 +110,7 @@ Raid:
       OBJECTIVE_ATTACKERS_WON: '&eThe attackers completed the raid objective at %claim%.'
       OBJECTIVE_DEFENDERS_WON: '&eThe defenders completed the raid objective at %claim%.'
       DEFENDED: '&eTime ran out before the capture point at %claim% was captured.'
+      ATTACKERS_ELIMINATED: '&eAll remaining attackers at %claim% were eliminated.'
       EXPIRED: '&7The raid against %claim% expired before activation.'
       SURRENDERED: '&eThe attackers surrendered the raid against %claim%.'
       DEFENDER_SURRENDERED: '&eThe defending owner surrendered the raid against %claim%.'

@@ -11,7 +11,7 @@ Use `/raid help` for the in-game reference. The player commands require `betterr
 | `/raid accept` | Accept your pending attacker invitation. The plugin verifies role, cooldown, and capacity again. |
 | `/raid decline` | Decline your pending invitation. |
 | `/raid defend <id>` | Enroll as a verified owner or member of the raid's target claim. Known online owners receive the raid ID in the declaration announcement. |
-| `/raid status` | See your raid's ID, target, phase, remaining time, team counts, objective point coordinates, mode instructions, and objective progress. |
+| `/raid status` | See your raid's ID, target, phase, remaining time, team counts, objective point coordinates, mode instructions and objective progress; personal death count/remaining lives when limited lives are enabled. |
 | `/raid leave` | Leave your team. The leader leaving ends the raid. A departed attacker's original cooldown reservation continues. |
 | `/raid surrender` | Attacking leader or enrolled verified claim owner: surrender the raid. If active, the opposing side wins. |
 | `/raid admin list` | List current raids and IDs, including status. |
@@ -35,7 +35,7 @@ Alex accepts via `/raid accept`. The claim owner and members may use the ID shar
 /raid defend <id>
 ```
 
-When the preparation timer ends, contenders can advance or pause the objective by occupying the point. Each team can follow the objective in its boss bar on supported servers or with `/raid status`. See [Raid mechanics](Raid-Mechanics).
+When the preparation timer ends, contenders can advance or pause the objective by occupying the point. If the server has enabled optional raid combat or limited lives, participants must also follow those active-zone rules. Each team can follow the objective in its boss bar on supported servers or with `/raid status`. See [Raid mechanics](Raid-Mechanics).
 
 ## Optional BetterRTP commands
 

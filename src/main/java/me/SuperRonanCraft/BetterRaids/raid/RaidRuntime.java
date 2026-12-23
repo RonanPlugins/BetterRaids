@@ -11,6 +11,9 @@ import org.bukkit.GameMode;
 import me.SuperRonanCraft.BetterRaids.raid.objective.RaidObjective;
 import me.SuperRonanCraft.BetterRaids.raid.objective.ObjectivePoint;
 import me.SuperRonanCraft.BetterRaids.raid.objective.ObjectiveZone;
+import me.SuperRonanCraft.BetterRaids.raid.combat.CombatLoss;
+import me.SuperRonanCraft.BetterRaids.raid.combat.CombatSnapshot;
+import me.SuperRonanCraft.BetterRaids.raid.combat.RaidCombatListener;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.Command;
@@ -19,10 +22,12 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
+import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -39,6 +44,9 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
     private final Function<String, String> text;
     private final RaidScheduler scheduler;
     private final RaidBossBars bossBars;
+    private final RaidCombatListener combatListener;
+    private final Queue<CombatLoss> pendingLosses = new ConcurrentLinkedQueue<>();
+    private volatile List<CombatSnapshot> combatSnapshots = Collections.emptyList();
     private RaidSettings settings;
     private ClaimService binding;
     private RaidEngine engine;
@@ -55,6 +63,7 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         this.settings = settings;
         scheduler = new RaidScheduler(plugin);
         bossBars = new RaidBossBars(plugin, scheduler);
+        combatListener = new RaidCombatListener(() -> combatSnapshots, this::queueCombatLoss);
     }
 
     public synchronized void start() {
@@ -62,11 +71,15 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         open(settings);
         command.setExecutor(this);
         command.setTabCompleter(this);
+        Bukkit.getPluginManager().registerEvents(combatListener, plugin);
         cancelTicker = scheduler.repeat(this::tick);
     }
 
     public synchronized void stop() {
         closed = true;
+        combatSnapshots = Collections.emptyList();
+        pendingLosses.clear();
+        HandlerList.unregisterAll(combatListener);
         try { if (cancelTicker != null) cancelTicker.run(); }
         finally {
             try { closeSessions(false); }
@@ -76,6 +89,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
 
     public synchronized void reload(RaidSettings next) {
         if (closed) return;
+        combatSnapshots = Collections.emptyList();
+        pendingLosses.clear();
         closeSessions(true);
         bossBars.clear();
         open(next);
@@ -140,6 +155,7 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         if (closed) return;
         String action = args.length == 0 ? "help" : args[0].toLowerCase(Locale.ROOT);
         try {
+            drainCombatLosses();
             if ("reload".equals(action) && args.length == 1) {
                 if (!admin) { reply.send("Permission"); return; }
                 if (reloadConfig.getAsBoolean()) reply.send(engine != null ? "Reloaded" : "ReloadedDisabled");
@@ -199,6 +215,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                     broadcast(raid, "Joined", "%player%", actor.name);
                     reply.send(objectiveKey(raid, "Point"), objectiveValues(raid));
                     reply.send(objectiveKey(raid, "Instructions"), objectiveValues(raid));
+                    if (raid.settings.combatEnabled) reply.send("Combat.Rules");
+                    combatStatus(raid, actor.id, reply);
                     showBossBar(raid, now);
                     break;
                 }
@@ -214,10 +232,18 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                     broadcast(raid, "Defending", "%player%", actor.name);
                     reply.send(objectiveKey(raid, "Point"), objectiveValues(raid));
                     reply.send(objectiveKey(raid, "Instructions"), objectiveValues(raid));
+                    if (raid.settings.combatEnabled) reply.send("Combat.Rules");
+                    combatStatus(raid, actor.id, reply);
                     showBossBar(raid, now);
                     break;
                 }
-                case "status": status(engine.requireParticipation(actor.id), reply); break;
+                case "status": {
+                    RaidSession raid = engine.requireParticipation(actor.id);
+                    status(raid, reply);
+                    if (raid.settings.combatEnabled) reply.send("Combat.Rules");
+                    combatStatus(raid, actor.id, reply);
+                    break;
+                }
                 case "leave": {
                     RaidSession raid = engine.requireParticipation(actor.id);
                     if (raid.leader.id.equals(actor.id)) finish(raid, RaidSession.End.SURRENDERED);
@@ -225,7 +251,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                         engine.leave(raid, actor.id);
                         broadcast(raid, "Left", "%player%", actor.name);
                         reply.send("LeftSelf");
-                        showBossBar(raid, now);
+                        if (raid.allAttackersEliminated()) finishEliminated(raid);
+                        else showBossBar(raid, now);
                     }
                     break;
                 }
@@ -250,6 +277,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         } catch (IOException | RuntimeException | LinkageError error) {
             fail(error);
             reply.send("Disabled");
+        } finally {
+            publishCombat();
         }
     }
 
@@ -292,6 +321,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
     private synchronized void tick() {
         if (closed || engine == null) return;
         try {
+            drainCombatLosses();
+            if (engine == null) return;
             long now = now();
             boolean validate = now >= nextValidation;
             if (validate) nextValidation = now + 10000;
@@ -315,6 +346,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                     broadcast(raid, "Active", "%claim%", raid.target.name(), "%seconds%", String.valueOf(raid.remaining(now)));
                     broadcast(raid, objectiveKey(raid, "Point"), objectiveValues(raid));
                     broadcast(raid, objectiveKey(raid, "Instructions"), objectiveValues(raid));
+                    if (raid.settings.combatEnabled) broadcast(raid, "Combat.Rules");
+                    publishCombat();
                 }
                 if (raid.phase == RaidSession.Phase.ACTIVE) {
                     RaidSession.End result = sampleObjective(raid);
@@ -323,6 +356,80 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                 showBossBar(raid, now);
             }
         } catch (IOException | RuntimeException | LinkageError error) { fail(error); }
+        finally { publishCombat(); }
+    }
+
+    /**
+     * Publish immutable, deny-only combat views from the serialized runtime. Events
+     * read only this volatile list on the victim's owning thread.
+     */
+    private void publishCombat() {
+        if (closed || engine == null || !settings.combatEnabled) {
+            combatSnapshots = Collections.emptyList();
+            return;
+        }
+        List<CombatSnapshot> next = new ArrayList<>();
+        for (RaidSession raid : engine.all()) {
+            if (raid.phase != RaidSession.Phase.ACTIVE || !raid.settings.combatEnabled) continue;
+            next.add(new CombatSnapshot(raid.id, raid.ends, raid.objective.zone(),
+                    raid.attackers.keySet(), raid.defenders.keySet(), raid.eliminated(),
+                    raid.settings.friendlyFire, raid.settings.protectNonParticipants,
+                    raid.settings.deathLimit, raid.settings.countDisconnectAsDeath));
+        }
+        combatSnapshots = Collections.unmodifiableList(next);
+    }
+
+    private void queueCombatLoss(CombatLoss loss) {
+        if (closed) return;
+        pendingLosses.add(loss);
+        // Also drained before commands and scoring ticks, so delayed callbacks do
+        // not normally allow a pre-death presence sample to advance the objective.
+        try { scheduler.global(this::processCombatLosses); }
+        catch (RuntimeException | LinkageError error) {
+            if (!closed) plugin.getLogger().log(Level.FINE, "Combat loss queued for next raid tick.", error);
+        }
+    }
+
+    private synchronized void processCombatLosses() {
+        if (closed || engine == null) { pendingLosses.clear(); return; }
+        try { drainCombatLosses(); }
+        catch (IOException | RuntimeException | LinkageError error) { fail(error); }
+        finally { publishCombat(); }
+    }
+
+    private void drainCombatLosses() throws IOException {
+        CombatLoss loss;
+        while ((loss = pendingLosses.poll()) != null) {
+            if (engine == null || !ready()) continue;
+            RaidSession raid = engine.byId(loss.raidId);
+            if (raid == null || (loss.kind == CombatLoss.Kind.DISCONNECT && !raid.settings.countDisconnectAsDeath)
+                    || !engine.recordLoss(raid, loss.playerId, loss.occurredAt, now())) continue;
+            RaidActor actor = raid.knownParticipants.get(loss.playerId);
+            String[] values = combatValues(raid, actor);
+            broadcast(raid, "Combat.Loss", values);
+            if (raid.eliminated(actor.id)) broadcast(raid, "Combat.Eliminated", values);
+            if (raid.allAttackersEliminated()) finishEliminated(raid);
+            else publishCombat();
+        }
+    }
+
+    private void finishEliminated(RaidSession raid) throws IOException {
+        RaidSession.End result = engine.validAttacker(raid, fresh(raid, raid.leader), raid.leader.id)
+                ? RaidSession.End.ATTACKERS_ELIMINATED : RaidSession.End.INVALID_TARGET;
+        finish(raid, result);
+    }
+
+    private static String[] combatValues(RaidSession raid, RaidActor actor) {
+        int losses = raid.losses(actor.id), limit = raid.settings.deathLimit;
+        return new String[]{"%player%", actor.name, "%losses%", String.valueOf(losses),
+                "%limit%", String.valueOf(limit), "%remaining%", String.valueOf(Math.max(0, limit - losses))};
+    }
+
+    private void combatStatus(RaidSession raid, UUID actor, Reply reply) {
+        if (!raid.settings.combatEnabled || raid.settings.deathLimit == 0) return;
+        RaidActor participant = raid.knownParticipants.get(actor);
+        if (participant != null) reply.send("Combat.Lives", combatValues(raid, participant));
+        if (raid.eliminated(actor)) reply.send("Combat.EliminatedSelf");
     }
 
     /**
@@ -376,7 +483,7 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         raid.observation = observation;
         // The mode provides its immutable observation geometry, not its mutable state.
         ObjectiveZone zone = raid.objective.zone();
-        for (UUID id : raid.participants()) {
+        for (UUID id : raid.scoringParticipants()) {
             Player player = Bukkit.getPlayer(id);
             if (player == null) {
                 observation.record(id, null, false);
@@ -452,6 +559,7 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
 
     private void finish(RaidSession raid, RaidSession.End reason) throws IOException {
         engine.end(raid, now());
+        publishCombat();
         raid.observation = null;
         bossBars.remove(raid.id);
         ended(raid, reason);
@@ -467,6 +575,8 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         plugin.getLogger().log(Level.SEVERE, "Standalone raids stopped; check raid-state.properties and reload. Claim protections remain unchanged.", error);
         RaidEngine previous = engine;
         engine = null;
+        combatSnapshots = Collections.emptyList();
+        pendingLosses.clear();
         bossBars.clear();
         if (previous != null) {
             List<RaidSession> sessions = previous.all();

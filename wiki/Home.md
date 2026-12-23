@@ -5,9 +5,9 @@ BetterRaids is a free standalone Minecraft plugin that introduces objective-base
 ## Getting started
 
 1. [Install BetterRaids and a compatible claim plugin](Installation) and choose exactly one primary claim provider in the configuration.
-2. [Configure your raid rules](Configuration), including preparation time, capture duration, range, cooldowns, and shields.
+2. [Configure your raid rules](Configuration), including preparation time, capture duration, range, cooldowns, shields, and optional combat/life limits.
 3. [Grant permissions](Permissions) for players to participate and administrators to manage raids.
-4. Read [raid mechanics](Raid-Mechanics) to understand declaration, capture, team membership, and outcomes.
+4. Read [raid mechanics](Raid-Mechanics) to understand declaration, capture, team membership, combat rules, and outcomes.
 5. Use the [command reference](Commands) for player and administrative actions.
 
 ## Reference
@@ -16,6 +16,6 @@ BetterRaids is a free standalone Minecraft plugin that introduces objective-base
 - [BetterRTP integration](BetterRTP-Integration): optional Near/Base commands and inventory viewing.
 - [Developer guide](Developer-Guide): objective architecture, tests, and contribution/documentation workflow.
 
-Raid objectives do not override claim protections or change blocks, inventories, or account balances. The selected protection provider and other existing protections remain authoritative. Live compatibility depends on the server and installed claim plugin versions.
+Raid objectives do not override claim protections or change blocks, inventories, or account balances. Optional raid combat can add restrictions to otherwise allowed player damage and track limited lives, but cannot override existing PvP denials. The selected protection provider and other existing protections remain authoritative. Live compatibility depends on the server and installed claim plugin versions.
 
 These pages are maintained in the [repository's wiki/ directory](https://github.com/RonanPlugins/BetterRaids/tree/main/wiki). Changes to managed pages should be submitted there, rather than editing the published wiki directly.

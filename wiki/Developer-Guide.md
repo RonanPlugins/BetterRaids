@@ -6,6 +6,7 @@ BetterRaids separates its standalone raid runtime, objective state, claim-discov
 
 - The raid runtime coordinates commands, scheduler-safe player presence collection, active time deadlines, team membership, target/participant validation, and outcome handling.
 - The pure-Java `raid/objective/RaidObjective` contract owns objective-specific progress and completion; `RaidObjectives` maps mode identifiers to independent per-session implementations. `CapturePointObjective` uses immutable `ObjectivePoint` coordinates and confirmed occupancy counts. `RaidObservation` tracks each sample generation over the enrolled roster, and only complete, fresh generations are consumed by the serialized runtime. Objectives never manipulate Bukkit worlds, native claims, inventories or permissions.
+- Optional combat consumes immutable active-session snapshots of the roster, zone, deadline and policy. Damage cancellation uses the victim's event-thread coordinates and player identities, and never lifts an existing cancellation. Death/disconnect events submit immutable loss notifications to the serialized runtime; life counts and elimination remain session-owned. No cross-region player-location reads are needed.
 - The claim service and adapters expose immutable actor-relative snapshots; see the [claim architecture](https://github.com/RonanPlugins/BetterRaids/blob/main/docs/claims.md).
 - Optional RTP integration is isolated; gameplay never requires the BetterRTP dependency to be installed.
 - Cooldown/shield persistence is separate from objective state. Live session state is not resumed after restart.
@@ -18,7 +19,7 @@ BetterRaids separates its standalone raid runtime, objective state, claim-discov
 4. Return generic `RaidObjective.Outcome` results and route wins/cancellations through the normal raid lifecycle so cooldowns, shields, announcements and boss bar cleanup remain consistent.
 5. Add mode-specific localized `Raid.Messages.Objective.Mode.<MODE>.Point` and `Instructions` messages, and targeted tests for completion, contention, and any invalid inputs or missing data. Document the mode and its defaults in both README and the wiki.
 
-Protection overrides, PvP changes and reward payout are intentionally not part of the objective contract. Introducing such a capability requires explicit, provider-specific verified semantics rather than inferring permission from a membership snapshot.
+Protection overrides, PvP grants and reward payout are intentionally not part of the objective contract. The optional combat policy is deny-only and independent of claim adapters. Adding protection exceptions would require explicit, provider-specific verified semantics rather than inferring permission from a membership snapshot.
 
 ## Documentation and wiki synchronization
 
@@ -30,4 +31,4 @@ The workflow overlays managed Markdown pages, preserves unrelated pages, and pus
 
 ## Validation
 
-Run `mvn clean verify` with the pinned compile-time BetterRTP dependency (see [Installation](Installation)). Unit tests validate contract/geometry and raid/objective behavior; they do not replace live server tests across supported Bukkit/Paper/Folia versions and native claim plugins.
+Run `mvn clean verify` with the pinned compile-time BetterRTP dependency (see [Installation](Installation)). Unit tests validate contract/geometry, raid/objective behavior and combat policy/life-limit logic; they do not replace live server tests across supported Bukkit/Paper/Folia versions and native claim plugins.

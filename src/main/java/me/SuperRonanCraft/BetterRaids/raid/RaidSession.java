@@ -14,7 +14,7 @@ final class RaidSession {
     enum Side { ATTACKERS, DEFENDERS, NONE }
     enum End {
         OBJECTIVE_ATTACKERS_WON(Side.ATTACKERS), OBJECTIVE_DEFENDERS_WON(Side.DEFENDERS),
-        DEFENDED(Side.DEFENDERS), EXPIRED(Side.NONE),
+        DEFENDED(Side.DEFENDERS), ATTACKERS_ELIMINATED(Side.DEFENDERS), EXPIRED(Side.NONE),
         SURRENDERED(Side.DEFENDERS), DEFENDER_SURRENDERED(Side.ATTACKERS),
         CANCELLED(Side.NONE), INVALID_TARGET(Side.NONE), RELOADED(Side.NONE);
 
@@ -32,6 +32,9 @@ final class RaidSession {
     final Map<UUID, RaidActor> attackers = new LinkedHashMap<>();
     final Map<UUID, RaidActor> defenders = new LinkedHashMap<>();
     final Set<UUID> invitations = new LinkedHashSet<>();
+    // Retain past enrollment and losses for this session, even when a defender leaves/rejoins.
+    final Map<UUID, RaidActor> knownParticipants = new LinkedHashMap<>();
+    final Map<UUID, Integer> losses = new LinkedHashMap<>();
     Phase phase = Phase.PREPARING;
     long rosterRevision;
     RaidObservation observation;
@@ -45,6 +48,7 @@ final class RaidSession {
         preparationEnds = now + settings.preparation * 1000L;
         ends = preparationEnds + settings.duration * 1000L;
         attackers.put(leader.id, leader);
+        knownParticipants.put(leader.id, leader);
     }
 
     End timeout() { return phase == Phase.ACTIVE ? End.DEFENDED : End.EXPIRED; }
@@ -58,6 +62,30 @@ final class RaidSession {
     long remaining(long now) {
         long deadline = phase == Phase.PREPARING ? preparationEnds : ends;
         return Math.max(0, (deadline - now + 999) / 1000);
+    }
+
+    int losses(UUID actor) { return losses.getOrDefault(actor, 0); }
+
+    boolean eliminated(UUID actor) {
+        return settings.combatEnabled && settings.deathLimit > 0 && losses(actor) >= settings.deathLimit;
+    }
+
+    Set<UUID> eliminated() {
+        Set<UUID> eliminated = new LinkedHashSet<>();
+        for (UUID actor : losses.keySet()) if (eliminated(actor)) eliminated.add(actor);
+        return eliminated;
+    }
+
+    boolean allAttackersEliminated() {
+        if (attackers.isEmpty()) return false;
+        for (UUID attacker : attackers.keySet()) if (!eliminated(attacker)) return false;
+        return true;
+    }
+
+    Set<UUID> scoringParticipants() {
+        Set<UUID> active = participants();
+        active.removeAll(eliminated());
+        return active;
     }
 
     Set<UUID> participants() {

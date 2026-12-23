@@ -197,4 +197,93 @@ public class RaidEngineTest {
         assertFalse(custom.bossBar);
         assertEquals(5, custom.objective(anchor).requiredSeconds());
     }
+
+    private RaidSettings combatSettings(int limit) {
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("Raids.PreparationTime", 10);
+        config.set("Raids.Duration", 20);
+        config.set("Raids.Objective.CapturePoint.Duration", 5);
+        config.set("Raids.Combat.Enabled", true);
+        config.set("Raids.Combat.DeathLimit", limit);
+        return new RaidSettings(config);
+    }
+
+    @Test public void combatLivesAreOptInValidatedAndOnlyCountDuringActiveRaid() throws Exception {
+        RaidSettings defaults = new RaidSettings(new YamlConfiguration());
+        assertTrue(defaults.valid());
+        assertFalse(defaults.combatEnabled);
+        assertFalse(defaults.friendlyFire);
+        assertTrue(defaults.protectNonParticipants);
+        assertFalse(defaults.countDisconnectAsDeath);
+        assertEquals(0, defaults.deathLimit);
+        assertFalse(combatSettings(-1).valid());
+        assertFalse(combatSettings(51).valid());
+        assertTrue(combatSettings(50).valid());
+        Path file = Files.createTempDirectory("raid-combat-test").resolve("state");
+        RaidEngine engine = new RaidEngine(new RaidLedger(file, NOW));
+        RaidSession raid = engine.start(leader, anchor, claim(leader, ClaimRelation.OUTSIDER, "home", owner), combatSettings(2), NOW);
+        assertFalse(engine.recordLoss(raid, leader.id, NOW, NOW));
+        engine.activate(raid, raid.preparationEnds);
+        long active = raid.preparationEnds + 1000;
+        assertFalse(engine.recordLoss(raid, UUID.randomUUID(), active, active));
+        assertFalse(engine.recordLoss(raid, leader.id, NOW, active));
+        assertFalse(engine.recordLoss(raid, leader.id, raid.ends, raid.ends));
+        assertFalse(engine.recordLoss(raid, leader.id, active, raid.ends));
+        assertTrue(engine.recordLoss(raid, leader.id, active, active));
+        assertEquals(1, raid.losses(leader.id));
+        assertTrue(raid.scoringParticipants().contains(leader.id));
+        assertFalse(raid.allAttackersEliminated());
+        assertTrue(engine.recordLoss(raid, leader.id, active + 1000, active + 1000));
+        assertFalse(raid.scoringParticipants().contains(leader.id));
+        assertTrue(raid.eliminated(leader.id));
+        assertTrue(raid.allAttackersEliminated());
+        assertFalse(engine.recordLoss(raid, leader.id, active + 1000, active + 1000));
+        assertEquals(2, raid.losses(leader.id));
+        assertEquals(RaidSession.Side.DEFENDERS, RaidSession.End.ATTACKERS_ELIMINATED.winner);
+    }
+
+    @Test public void eliminatedDefendersCannotRegainLivesAndDoNotEndRaid() throws Exception {
+        Path file = Files.createTempDirectory("raid-combat-test").resolve("state");
+        RaidEngine engine = new RaidEngine(new RaidLedger(file, NOW));
+        RaidSession raid = engine.start(leader, anchor, claim(leader, ClaimRelation.OUTSIDER, "home", owner), combatSettings(1), NOW);
+        RaidActor defender = new RaidActor(owner, "owner");
+        ClaimSnapshot member = claim(defender, ClaimRelation.OWNER, "home", owner);
+        engine.defend(raid, defender, member, NOW);
+        engine.activate(raid, raid.preparationEnds);
+        long active = raid.preparationEnds + 1000;
+        RaidObservation observation = new RaidObservation(raid, 0L);
+        observation.record(leader.id, new Object(), true);
+        observation.record(defender.id, new Object(), true);
+        assertTrue(engine.recordLoss(raid, defender.id, active, active));
+        assertTrue(raid.eliminated(defender.id));
+        assertNull(observation.complete(raid, 1000000000L));
+        assertFalse(raid.allAttackersEliminated());
+        engine.leave(raid, defender.id);
+        assertTrue(raid.eliminated().contains(defender.id));
+        engine.defend(raid, defender, member, active + 1000);
+        assertTrue(raid.eliminated(defender.id));
+        assertFalse(raid.scoringParticipants().contains(defender.id));
+        assertFalse(engine.recordLoss(raid, defender.id, active + 1000, active + 1000));
+        // An eliminated defender no longer blocks a fresh complete observation.
+        RaidObservation next = new RaidObservation(raid, 0L);
+        next.record(leader.id, new Object(), true);
+        assertTrue(next.complete(raid, 1000000000L) != null);
+        assertNull(engine.advanceObjective(raid, 1, 0, true, active + 1000));
+        assertEquals(1, raid.objective.progressSeconds());
+    }
+
+    @Test public void remainingAttackerCanContinueUntilEliminatedOrLeaves() throws Exception {
+        Path file = Files.createTempDirectory("raid-combat-test").resolve("state");
+        RaidEngine engine = new RaidEngine(new RaidLedger(file, NOW));
+        RaidSession raid = engine.start(leader, anchor, claim(leader, ClaimRelation.OUTSIDER, "home", owner), combatSettings(1), NOW);
+        engine.invite(leader.id, guest.id, NOW);
+        engine.accept(guest, claim(guest, ClaimRelation.OUTSIDER, "home", owner), NOW);
+        engine.activate(raid, raid.preparationEnds);
+        long active = raid.preparationEnds + 1000;
+        assertTrue(engine.recordLoss(raid, leader.id, active, active));
+        assertFalse(raid.allAttackersEliminated());
+        assertTrue(raid.scoringParticipants().contains(guest.id));
+        engine.leave(raid, guest.id);
+        assertTrue(raid.allAttackersEliminated());
+    }
 }

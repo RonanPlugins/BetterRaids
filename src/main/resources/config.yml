@@ -59,3 +59,12 @@ Raids:
       # Horizontal circle and vertical distance from the declaration point (1-32 each).
       Radius: 5
       VerticalTolerance: 4
+  # Optional additional restrictions; never bypass world PvP or claim protection.
+  Combat:
+    Enabled: false
+    FriendlyFire: false
+    ProtectNonParticipants: true
+    # Deaths inside the active objective zone (any cause); 0 = unlimited, otherwise 1-50.
+    DeathLimit: 0
+    # If lives are limited, an alive player disconnecting in the zone also loses a life.
+    CountDisconnectAsDeath: false

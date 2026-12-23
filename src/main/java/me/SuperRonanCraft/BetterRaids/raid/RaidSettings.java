@@ -13,6 +13,8 @@ import java.util.Set;
 /** Seconds for time settings, horizontal blocks for the start distance. */
 public final class RaidSettings {
     final boolean enabled, requireOnlineDefenders, bossBar;
+    final boolean combatEnabled, friendlyFire, protectNonParticipants, countDisconnectAsDeath;
+    final int deathLimit;
     private final RaidObjectives.Configured objective;
     final int preparation, duration, maxAttackers, cooldown, shield, startDistance;
     private final Set<String> blacklist;
@@ -20,8 +22,12 @@ public final class RaidSettings {
 
     public RaidSettings(FileConfiguration config) {
         boolean types = booleanOrMissing(config, "Enabled") && booleanOrMissing(config, "RequireOnlineDefenders")
-                && booleanOrMissing(config, "BossBar");
-        for (String key : new String[]{"PreparationTime", "Duration", "MaxAttackers", "Cooldown", "ShieldDuration", "StartDistance"}) {
+                && booleanOrMissing(config, "BossBar")
+                && booleanOrMissing(config, "Combat.Enabled")
+                && booleanOrMissing(config, "Combat.FriendlyFire")
+                && booleanOrMissing(config, "Combat.ProtectNonParticipants")
+                && booleanOrMissing(config, "Combat.CountDisconnectAsDeath");
+        for (String key : new String[]{"PreparationTime", "Duration", "MaxAttackers", "Cooldown", "ShieldDuration", "StartDistance", "Combat.DeathLimit"}) {
             Object value = config.get("Raids." + key);
             if (value != null && !(value instanceof Integer)) types = false;
         }
@@ -31,8 +37,14 @@ public final class RaidSettings {
             else for (Object value : (java.util.List<?>) list) if (!(value instanceof String)) types = false;
         }
         if (config.get("Raids") != null && !config.isConfigurationSection("Raids")) types = false;
+        if (config.get("Raids.Combat") != null && !config.isConfigurationSection("Raids.Combat")) types = false;
         enabled = config.getBoolean("Raids.Enabled", true);
         bossBar = config.getBoolean("Raids.BossBar", true);
+        combatEnabled = config.getBoolean("Raids.Combat.Enabled", false);
+        friendlyFire = config.getBoolean("Raids.Combat.FriendlyFire", false);
+        protectNonParticipants = config.getBoolean("Raids.Combat.ProtectNonParticipants", true);
+        deathLimit = config.getInt("Raids.Combat.DeathLimit", 0);
+        countDisconnectAsDeath = config.getBoolean("Raids.Combat.CountDisconnectAsDeath", false);
         preparation = config.getInt("Raids.PreparationTime", 60);
         duration = config.getInt("Raids.Duration", 900);
         RaidObjectives.Configured configured = null;
@@ -55,7 +67,7 @@ public final class RaidSettings {
         return validTypes && preparation >= 1 && preparation <= 3600 && duration >= 1 && duration <= 86400
                 && maxAttackers >= 1 && maxAttackers <= 50 && cooldown >= 0 && cooldown <= 2592000
                 && shield >= 0 && shield <= 2592000 && startDistance >= 1 && startDistance <= 256
-                && objective != null;
+                && objective != null && deathLimit >= 0 && deathLimit <= 50;
     }
 
     RaidObjective objective(RaidAnchor anchor) {

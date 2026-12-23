@@ -83,7 +83,9 @@ claim APIs on the global scheduler, and serializes session transitions. It recor
 owner identity and the declaration anchor, revalidates roles before activation and
 periodically rechecks the target. The deadline ledger contains only cooldown/shield
 deadlines, never native provider records or mutable claim settings. No provider
-adapter may grant raid permissions in this phase. The non-destructive capture point objective uses confirmed player presence and never
-changes claim data. Future permission features must introduce explicit capability contracts
-and live-provider tests. See the [objective developer guide](../wiki/Developer-Guide.md)
+adapter may grant raid permissions in this phase. The non-destructive capture point
+objective uses confirmed player presence and never changes claim data. Optional raid combat rules consume immutable raid-zone and
+roster snapshots to restrict existing player damage and track lives; they neither
+query native provider access from damage events nor undo native protection denials.
+Future permission features must introduce explicit capability contracts and live-provider tests. See the [objective developer guide](../wiki/Developer-Guide.md)
 for extending the gameplay lifecycle.
