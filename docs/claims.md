@@ -74,3 +74,14 @@ There is intentionally no placeholder protection bypass, generic allow/deny impl
 ## Tests
 
 `mvn clean verify` builds the plugin and runs the shared contract tests. They cover world/provider-qualified identity, defensive copying, the same eligibility policy for all five providers, blacklist inheritance and bounded geometry. Native runtime interoperability must also be checked against live server/provider versions; pure tests cannot certify it.
+
+## Raid lifecycle
+
+The standalone raid engine consumes the same actor-relative claim snapshots as Base.
+Its command layer captures player locations on the player scheduler, reads native
+claim APIs on the global scheduler, and serializes session transitions. It records
+owner identity and the declaration anchor, revalidates roles before activation and
+periodically rechecks the target. The deadline ledger contains only cooldown/shield
+deadlines, never native provider records or mutable claim settings. No provider
+adapter may grant raid permissions in this phase. Future objective or permission
+features must introduce explicit capability contracts and live-provider tests.

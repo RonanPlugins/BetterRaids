@@ -2,6 +2,8 @@ package me.SuperRonanCraft.BetterRaids;
 
 import me.SuperRonanCraft.BetterRaids.claims.ClaimProvider;
 import me.SuperRonanCraft.BetterRaids.claims.ClaimService;
+import me.SuperRonanCraft.BetterRaids.raid.RaidRuntime;
+import me.SuperRonanCraft.BetterRaids.raid.RaidSettings;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
@@ -20,6 +22,8 @@ public final class Main extends JavaPlugin {
     private volatile YamlConfiguration lang;
     private volatile RaidIntegration integration;
     private volatile ClaimService claims;
+    private volatile RaidSettings raidSettings;
+    private volatile RaidRuntime raids;
 
     @Override
     public void onEnable() {
@@ -27,6 +31,13 @@ public final class Main extends JavaPlugin {
         if (!new File(getDataFolder(), "lang/en.yml").isFile())
             saveResource("lang/en.yml", false);
         if (!load()) return;
+        try {
+            raids = new RaidRuntime(this, this::claims, this::load, this::text, raidSettings);
+            raids.start();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            getLogger().log(Level.SEVERE, "Could not start standalone raid commands.", error);
+            stopRaids();
+        }
 
         Plugin core = getServer().getPluginManager().getPlugin("BetterRTP");
         if (core == null || !core.isEnabled()) {
@@ -47,8 +58,20 @@ public final class Main extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        stopRaids();
         replaceClaims(null);
         detach();
+    }
+
+    private void stopRaids() {
+        RaidRuntime current = raids;
+        raids = null;
+        if (current != null) {
+            try { current.stop(); }
+            catch (RuntimeException | LinkageError error) {
+                getLogger().log(Level.WARNING, "Could not completely stop raid runtime.", error);
+            }
+        }
     }
 
     private void detach() {
@@ -96,6 +119,9 @@ public final class Main extends JavaPlugin {
         baseSettings = nextBase;
         if (!nextBase.valid())
             getLogger().warning("Invalid Base distances; /rtp base disabled. Require 3 <= SearchRadius <= 30000000, MinDistance >= 0, and MaxDistance at least 5 greater than MinDistance (max 30000000).");
+        raidSettings = new RaidSettings(getConfig());
+        RaidRuntime raidRuntime = raids;
+        if (raidRuntime != null) raidRuntime.reload(raidSettings);
         RaidIntegration current = integration;
         if (current != null) current.reload();
         return true;

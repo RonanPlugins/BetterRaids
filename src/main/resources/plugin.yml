@@ -11,9 +11,20 @@ softdepend:
   - GriefPrevention
   - GriefDefender
   - WorldGuard
-description: Raid foundations and optional BetterRTP teleport integrations.
+description: Timed claim raids and optional BetterRTP teleport integrations.
+
+commands:
+  raid:
+    description: Manage timed raids.
+    usage: /raid help
 
 permissions:
+  betterraids.raid.use:
+    description: Start, join, and defend raids.
+    default: op
+  betterraids.raid.admin:
+    description: Reload BetterRaids and manage active raids.
+    default: op
   betterrtp.raids.near:
     description: Use /rtp near.
     default: op
