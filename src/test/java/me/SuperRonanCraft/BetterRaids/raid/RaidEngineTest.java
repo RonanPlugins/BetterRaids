@@ -286,4 +286,45 @@ public class RaidEngineTest {
         engine.leave(raid, guest.id);
         assertTrue(raid.allAttackersEliminated());
     }
+
+    @Test public void historyAndRewardsHaveSafeDefaultsAndRequireAuditing() {
+        YamlConfiguration config = new YamlConfiguration();
+        RaidSettings defaults = new RaidSettings(config);
+        assertTrue(defaults.valid());
+        assertTrue(defaults.historyEnabled);
+        assertEquals(250, defaults.historyMaxEntries);
+        assertFalse(defaults.rewards.enabled());
+        config.set("Raids.History.MaxEntries", 0);
+        assertFalse(new RaidSettings(config).valid());
+        config.set("Raids.History.MaxEntries", 100);
+        config.set("Raids.History.Enabled", false);
+        config.set("Raids.Rewards.Enabled", true);
+        assertFalse(new RaidSettings(config).valid());
+        config.set("Raids.History.Enabled", true);
+        config.set("Raids.Rewards.Attackers", Collections.singletonList("say %player% won"));
+        RaidSettings custom = new RaidSettings(config);
+        assertTrue(custom.valid());
+        assertEquals(Collections.singletonList("say leader won"), custom.rewards.commands(true, leader.id, leader.name));
+    }
+
+    @Test public void rewardCandidatesMustContributeRemainEnrolledAndNotBeEliminated() throws Exception {
+        Path file = Files.createTempDirectory("raid-reward-test").resolve("state");
+        RaidEngine engine = new RaidEngine(new RaidLedger(file, NOW));
+        RaidSession raid = engine.start(leader, anchor, claim(leader, ClaimRelation.OUTSIDER, "home", owner), combatSettings(1), NOW);
+        engine.invite(leader.id, guest.id, NOW);
+        engine.accept(guest, claim(guest, ClaimRelation.OUTSIDER, "home", owner), NOW);
+        engine.activate(raid, raid.preparationEnds);
+        long active = raid.preparationEnds + 1000;
+        assertFalse(raid.rewardCandidate(leader.id));
+        assertFalse(raid.rewardCandidate(guest.id));
+        // Runtime adds only positive presence in a complete, eligible sample.
+        raid.contributors.add(leader.id);
+        raid.contributors.add(guest.id);
+        assertTrue(raid.rewardCandidate(leader.id));
+        assertTrue(raid.rewardCandidate(guest.id));
+        engine.leave(raid, guest.id);
+        assertFalse(raid.rewardCandidate(guest.id));
+        assertTrue(engine.recordLoss(raid, leader.id, active, active));
+        assertFalse(raid.rewardCandidate(leader.id));
+    }
 }

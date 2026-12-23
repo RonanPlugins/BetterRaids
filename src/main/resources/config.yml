@@ -68,3 +68,14 @@ Raids:
     DeathLimit: 0
     # If lives are limited, an alive player disconnecting in the zone also loses a life.
     CountDisconnectAsDeath: false
+  # Small, local, bounded history of completed and cancelled raid sessions.
+  History:
+    Enabled: true
+    MaxEntries: 250
+  # Optional administrator-owned console commands. Requires History.Enabled.
+  # Only eligible, online winning contributors receive rewards; none by default.
+  # No leading slash; include %player% or %uuid% in every command.
+  Rewards:
+    Enabled: false
+    Attackers: []
+    Defenders: []

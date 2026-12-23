@@ -1,6 +1,6 @@
 # BetterRaids
 
-A free, standalone Minecraft plugin for non-destructive, objective-based claim raids with optional BetterRTP integration. Players declare timed raids against nearby enemy claims, assemble teams, and contest a capture point, with optional team combat restrictions and limited lives. The optional Near, Base and nearby-inventory features originated in [BetterRTP PR #290](https://github.com/RonanPlugins/BetterRTP/pull/290).
+A free, standalone Minecraft plugin for non-destructive, objective-based claim raids with optional BetterRTP integration. Players declare timed raids against nearby enemy claims, assemble teams and contest a capture point, with optional team combat restrictions, limited lives and command-based rewards. The optional Near, Base and nearby-inventory features originated in [BetterRTP PR #290](https://github.com/RonanPlugins/BetterRTP/pull/290).
 
 **Documentation:** [GitHub Wiki](https://github.com/RonanPlugins/BetterRaids/wiki) · [Installation](wiki/Installation.md) · [Configuration](wiki/Configuration.md) · [Commands](wiki/Commands.md) · [Permissions](wiki/Permissions.md) · [Raid mechanics](wiki/Raid-Mechanics.md) · [Claim providers](wiki/Claim-Providers.md) · [BetterRTP integration](wiki/BetterRTP-Integration.md)
 
@@ -45,7 +45,7 @@ The build produces `target/BetterRaids-0.1.0-SNAPSHOT.jar` (Java 8 bytecode). Gi
 
 ## Standalone raids
 
-Start a timed raid near the boundary of a player-owned enemy claim. BetterRaids creates a preparation phase, an attacking team, a defending team and an active phase, independent of BetterRTP. Attackers win by capturing the objective; defenders win by holding it until the active timer expires or eliminating all attackers when limited lives are enabled. **Raids are non-destructive:** they do not override protection flags, enable PvP or block/container access, teleport combatants, grant loot or modify claims. Raid results are announced but not persisted as history or used for rewards.
+Start a timed raid near the boundary of a player-owned enemy claim. BetterRaids creates a preparation phase, an attacking team, a defending team and an active phase, independent of BetterRTP. Attackers win by capturing the objective; defenders win by holding it until the active timer expires or eliminating all attackers when limited lives are enabled. **Raids are non-destructive:** they do not override protection flags, enable PvP or block/container access, teleport combatants, directly grant loot or modify claims. Raid results are announced and recorded in bounded local history by default. Administrators can optionally configure winner reward commands.
 
 | Command | Usage |
 | --- | --- |
@@ -55,8 +55,10 @@ Start a timed raid near the boundary of a player-owned enemy claim. BetterRaids 
 | `/raid defend <id>` | Join as a verified owner or member of the target claim. Online known owners receive the raid ID when it is declared. |
 | `/raid status` | Display your raid ID, target, phase, remaining seconds, team sizes, capture point coordinates and objective progress, plus your own death count/lives when enabled. |
 | `/raid leave` | Leave the team. The attacking leader leaving ends the raid in a defender victory if active. |
-| `/raid surrender` | End the raid as its attacking leader or an enrolled, verified claim owner. During an active raid, the opposing side wins. No rewards or persistent match history. |
+| `/raid surrender` | End the raid as its attacking leader or an enrolled, verified claim owner. During an active raid, the opposing side wins. |
+| `/raid history [page]` | View your own recorded raid outcomes, newest first (10 per page). |
 | `/raid admin list` | List current sessions and their IDs. |
+| `/raid admin history [page]` | View all recorded raid outcomes, newest first (10 per page). |
 | `/raid admin cancel <id>` | End a session during either phase. |
 | `/raid reload` | Reload configuration and language. Ends existing raid sessions and revalidates the primary provider. |
 
@@ -85,6 +87,13 @@ Raids:
     ProtectNonParticipants: true
     DeathLimit: 0
     CountDisconnectAsDeath: false
+  History:
+    Enabled: true
+    MaxEntries: 250
+  Rewards:
+    Enabled: false
+    Attackers: []
+    Defenders: []
   Blacklist:
     - 'WorldGuard:spawn'
 ```
@@ -121,7 +130,28 @@ Set `Raids.Combat.Enabled: true` to activate combat rules **only during an activ
 - `DeathLimit` (default 0): 0 allows unlimited deaths; 1–50 limits deaths per enrolled player per raid. Any death inside the active objective zone counts, regardless of cause. An eliminated player no longer contributes to objective occupancy and cannot exchange direct or player-shot damage with their raid's other participants inside the zone. Death counts and elimination are retained if a player leaves or rejoins the same session; leaving does not let an eliminated player resume combat against enrolled participants in the zone. Eliminating all attackers wins the raid for defenders; eliminated defenders alone do not grant an attacker victory.
 - `CountDisconnectAsDeath` (default false): when limited lives are enabled, count quitting alive inside the active objective zone as one death (an already dead player is not counted twice). Voluntary and involuntary disconnects cannot be distinguished reliably. This does not kill the player, remove items, or change respawn locations.
 
-For damage rules, the victim's position must be inside the objective zone (same world, horizontal radius and vertical tolerance); a ranged shooter may be outside it. This covers direct player attacks and player-shot projectile damage between distinct players, not self-damage, pets, TNT, indirect/environmental damage, or non-damage effects such as potion effects. If multiple active raid zones overlap, any applicable denial takes precedence. Vanilla/server respawn and item-drop behavior remains unchanged. The current combat policy does not modify protection flags or claim data, and outcomes are not persisted as match history.
+For damage rules, the victim's position must be inside the objective zone (same world, horizontal radius and vertical tolerance); a ranged shooter may be outside it. This covers direct player attacks and player-shot projectile damage between distinct players, not self-damage, pets, TNT, indirect/environmental damage, or non-damage effects such as potion effects. If multiple active raid zones overlap, any applicable denial takes precedence. Vanilla/server respawn and item-drop behavior remains unchanged. The current combat policy does not modify protection flags or claim data.
+
+### Raid history and rewards
+
+`Raids.History.Enabled` defaults to true. It records ended raids (including cancellations, reload and clean server shutdown) and participant UUIDs locally in `plugins/BetterRaids/raid-history.dat`. `MaxEntries` retains at most 250 entries by default (integer 1–10000); older records are trimmed. Players view their own history with `/raid history [page]` and administrators view all records with `/raid admin history [page]`, newest first, 10 per page. History contains no capture coordinates and never resumes an ended raid. Unexpected crashes may leave no outcome record.
+
+Configure `Raids.Rewards` to run administrator-defined console commands after a recorded active raid victory. Rewards are disabled by default and require history to be enabled. There is no built-in loot or currency payout and no Vault dependency. Each side supports up to 20 command templates of up to 1,024 characters; control characters and unknown placeholder tokens are rejected.
+
+For example, to send distinct winning-side messages, add the following under the existing `Raids` section:
+
+```yaml
+  Rewards:
+    Enabled: true
+    Attackers:
+      - 'tell %player% Congratulations on your successful raid!'
+    Defenders:
+      - 'tell %player% Congratulations on defending your claim!'
+```
+
+Each command is a console command without the leading slash and should include `%player%` (validated username) or `%uuid%` (player UUID). Only these placeholders are supported. Commands are run once per eligible winner, after the active outcome has been recorded, and only when that winner is still enrolled, not eliminated, online, verified eligible by the claim provider and has contributed at least one valid confirmed objective sample. Cancelled raids and preparation-only outcomes never grant rewards. Failed commands are not retried. Administrators are responsible for the behavior and safety of the configured commands and for using commands compatible with their server (including Folia when applicable).
+
+History storage is separate from essential cooldown/shield storage. A history write failure disables history and rewards until a successful reload, but standalone raids continue. The cooldown/shield ledger still fails closed on storage errors. Back up both files and do not edit them while the plugin is running.
 
 See [Raid mechanics](wiki/Raid-Mechanics.md) and [Configuration](wiki/Configuration.md) for the complete rules and settings.
 

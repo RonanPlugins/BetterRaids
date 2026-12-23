@@ -30,7 +30,7 @@ The plugin uses legacy Bukkit scheduling and modern Paper/Folia scheduler bridge
 
 ## Updating
 
-Stop the server, replace the BetterRaids JAR and restart. Existing config/language files are not replaced. New omitted settings use documented defaults (including disabled raid combat and unlimited deaths), and missing language keys fall back to bundled English; copy settings to your config if you want to customize them. Always back up configuration and `raid-state.properties` before upgrading.
+Stop the server, replace the BetterRaids JAR and restart. Existing config/language files are not replaced. New omitted settings use documented defaults (including disabled raid combat and unlimited deaths), and missing language keys fall back to bundled English; copy settings to your config if you want to customize them. Always back up configuration, `raid-state.properties` and (if present) `raid-history.dat` before upgrading.
 
 Migrating from the experimental BetterRTPRaids module: remove the former JAR before installing BetterRaids. Copy the configuration and language files to `plugins/BetterRaids/`, add `ProtectionPlugins`, and update old `Pueblos:` blacklist identifiers to `BetterClaims:` when using modern BetterClaims. Legacy `betterrtp.raids.*` permission names are unchanged.
 
@@ -41,6 +41,7 @@ Restart after adding/removing BetterRTP or a protection plugin; hot-loading/unlo
 - **BetterRaids disables itself:** choose exactly one installed, enabled claim provider. Values must be YAML booleans, not strings. Fix the config and restart.
 - **Standalone raids are disabled:** check `Raids.Enabled`, validate the settings against [Configuration](Configuration), check errors in the console, and ensure the plugin directory is writable. Correct the issue and reload.
 - **Players cannot fight in an active raid:** enabling raid combat does not turn on PvP or bypass claim restrictions; verify normal server/world/protection settings, team membership, elimination state and combat configuration. The optional policy can only deny player damage.
+- **History or rewards unavailable:** check `Raids.History.Enabled`, history storage errors and plugin-directory write access. Rewards require a successful history write and their own enable/configuration; consult [Raid mechanics](Raid-Mechanics) for winner eligibility and command restrictions. Correct the issue and reload.
 - **Near/Base not available:** install a compatible BetterRTP and grant its own RTP permissions plus the relevant BetterRaids permission. Base also requires Core to actively respect the primary claim provider. See [BetterRTP integration](BetterRTP-Integration).
 - **No valid raid target:** stand outside a player-owned claim near its boundary. Check memberships, online-defender rules, claim blacklists, cooldowns and shields. Unknown group trusts or tied nearest claims are refused conservatively.
 - **Capture is not advancing:** wait for preparation to end, be an enrolled eligible attacker in the correct world and within both capture distances, and ensure no enrolled defender is contesting. Unknown presence samples pause progress.

@@ -5,9 +5,9 @@ BetterRaids is a free standalone Minecraft plugin that introduces objective-base
 ## Getting started
 
 1. [Install BetterRaids and a compatible claim plugin](Installation) and choose exactly one primary claim provider in the configuration.
-2. [Configure your raid rules](Configuration), including preparation time, capture duration, range, cooldowns, shields, and optional combat/life limits.
+2. [Configure your raid rules](Configuration), including preparation time, capture duration, range, cooldowns, shields, optional combat/life limits, history and rewards.
 3. [Grant permissions](Permissions) for players to participate and administrators to manage raids.
-4. Read [raid mechanics](Raid-Mechanics) to understand declaration, capture, team membership, combat rules, and outcomes.
+4. Read [raid mechanics](Raid-Mechanics) to understand declaration, capture, team membership, combat rules, outcomes and winner rewards.
 5. Use the [command reference](Commands) for player and administrative actions.
 
 ## Reference

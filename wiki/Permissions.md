@@ -4,8 +4,8 @@ The plugin uses Bukkit permission checks; use your existing permissions plugin t
 
 | Permission | Default | Purpose |
 | --- | --- | --- |
-| `betterraids.raid.use` | op | Start, join, defend, and manage your own raid participation; required for objective capture credit. |
-| `betterraids.raid.admin` | op | List and cancel any active raid and reload BetterRaids. |
+| `betterraids.raid.use` | op | Start, join, defend and manage your own raid participation; required for objective capture credit and viewing your own recorded raid history. |
+| `betterraids.raid.admin` | op | List and cancel any active raid, view all recorded raid history and reload BetterRaids. |
 | `betterrtp.raids.near` | op | Use /rtp near. |
 | `betterrtp.raids.near.view` | op | Open authorized nearby player inventory snapshots following successful Near. |
 | `betterrtp.raids.near.exempt` | false | Never selected as a Near target or as a nearby inventory scouting target. |

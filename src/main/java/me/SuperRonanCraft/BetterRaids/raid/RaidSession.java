@@ -16,7 +16,7 @@ final class RaidSession {
         OBJECTIVE_ATTACKERS_WON(Side.ATTACKERS), OBJECTIVE_DEFENDERS_WON(Side.DEFENDERS),
         DEFENDED(Side.DEFENDERS), ATTACKERS_ELIMINATED(Side.DEFENDERS), EXPIRED(Side.NONE),
         SURRENDERED(Side.DEFENDERS), DEFENDER_SURRENDERED(Side.ATTACKERS),
-        CANCELLED(Side.NONE), INVALID_TARGET(Side.NONE), RELOADED(Side.NONE);
+        CANCELLED(Side.NONE), INVALID_TARGET(Side.NONE), RELOADED(Side.NONE), SHUTDOWN(Side.NONE);
 
         final Side winner;
         End(Side winner) { this.winner = winner; }
@@ -28,13 +28,14 @@ final class RaidSession {
     final ClaimSnapshot target;
     final RaidSettings settings;
     final RaidObjective objective;
-    final long preparationEnds, ends;
+    final long startedAt, preparationEnds, ends;
     final Map<UUID, RaidActor> attackers = new LinkedHashMap<>();
     final Map<UUID, RaidActor> defenders = new LinkedHashMap<>();
     final Set<UUID> invitations = new LinkedHashSet<>();
     // Retain past enrollment and losses for this session, even when a defender leaves/rejoins.
     final Map<UUID, RaidActor> knownParticipants = new LinkedHashMap<>();
     final Map<UUID, Integer> losses = new LinkedHashMap<>();
+    final Set<UUID> contributors = new LinkedHashSet<>();
     Phase phase = Phase.PREPARING;
     long rosterRevision;
     RaidObservation observation;
@@ -45,6 +46,7 @@ final class RaidSession {
         this.target = target;
         this.settings = settings;
         objective = settings.objective(anchor);
+        startedAt = now;
         preparationEnds = now + settings.preparation * 1000L;
         ends = preparationEnds + settings.duration * 1000L;
         attackers.put(leader.id, leader);
@@ -62,6 +64,10 @@ final class RaidSession {
     long remaining(long now) {
         long deadline = phase == Phase.PREPARING ? preparationEnds : ends;
         return Math.max(0, (deadline - now + 999) / 1000);
+    }
+
+    boolean rewardCandidate(UUID actor) {
+        return (attackers.containsKey(actor) || defenders.containsKey(actor)) && !eliminated(actor) && contributors.contains(actor);
     }
 
     int losses(UUID actor) { return losses.getOrDefault(actor, 0); }

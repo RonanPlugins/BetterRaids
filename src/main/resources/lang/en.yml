@@ -45,8 +45,9 @@ Raid:
       &e/raid accept &7or &e/raid decline &7- Respond to an invitation
       &e/raid defend <id> &7- Join as an owner/member
       &e/raid status &7- Show your raid and time remaining
+      &e/raid history [page] &7- Show your recent raid results
       &e/raid leave &7or &e/raid surrender &7- Leave or end your raid
-    AdminHelp: '&e/raid admin list &7| &e/raid admin cancel <id> &7| &e/raid reload'
+    AdminHelp: '&e/raid admin list &7| &e/raid admin history [page] &7| &e/raid admin cancel <id> &7| &e/raid reload'
     Permission: '&cYou do not have permission.'
     PlayerOnly: '&cOnly players can use this command.'
     NotEligible: '&cYou must be alive in survival or adventure mode to declare a raid.'
@@ -103,6 +104,13 @@ Raid:
       Eliminated: '&c%player% has been eliminated from the raid.'
       Lives: '&eRaid lives: &f%remaining%/%limit% &7(%losses% lost).'
       EliminatedSelf: '&cYou are eliminated and cannot contribute to the objective or fight raid participants in the zone.'
+    History:
+      Disabled: '&cRaid history is disabled or unavailable.'
+      Empty: '&7No recorded raid results.'
+      Usage: '&cEnter a positive history page number.'
+      OutOfRange: '&cThat history page does not exist.'
+      Header: '&eRaid history &7(%page%/%pages%)'
+      Row: '&7%date% &f%claim% &7| %winner% &7(%reason%) &8%id%'
     Winner:
       ATTACKERS: '&cThe attackers won the raid against %claim%!'
       DEFENDERS: '&aThe defenders won the raid against %claim%!'
@@ -117,3 +125,4 @@ Raid:
       CANCELLED: '&eThe raid against %claim% was cancelled.'
       INVALID_TARGET: '&cThe raid against %claim% ended because the claim could not be revalidated.'
       RELOADED: '&7The raid against %claim% ended because BetterRaids was reloaded.'
+      SHUTDOWN: '&7The raid against %claim% ended because BetterRaids shut down.'

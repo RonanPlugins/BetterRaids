@@ -1,6 +1,6 @@
 # Raid mechanics
 
-BetterRaids supports non-destructive timed raids using a virtual capture objective, with optional player damage rules and limited lives. The selected claim provider remains authoritative for protection rules. BetterRaids does not bypass PvP, container or block protections, teleport combatants, award currency or loot, change ownership, or store match history.
+BetterRaids supports non-destructive timed raids using a virtual capture objective, with optional player damage rules and limited lives. The selected claim provider remains authoritative for protection rules. BetterRaids does not bypass PvP, container or block protections, teleport combatants, directly grant currency or loot, or change ownership. Bounded local raid history is enabled by default; optional commands can reward eligible winners.
 
 ## 1. Declaration
 
@@ -82,13 +82,40 @@ If `CountDisconnectAsDeath: true` and the death limit is positive, leaving the s
 | Defender victory | The active raid time limit expires before capture, the attacking leader surrenders/leaves an active raid, or limited lives eliminate every attacker. |
 | No winner | Preparation expires without activation, target/role validation fails, a raid is administratively cancelled, the server/plugin stops, configuration reloads, or preparation is surrendered. |
 
-No rewards, statistics, ownership changes, or persistent match history are attached to these outcomes. Claim protection remains unchanged throughout.
+Claim protection remains unchanged throughout. Outcomes can be recorded in history; optional reward commands run only for eligible winners of recorded active outcomes, as described below. There are no built-in payouts or ownership changes.
 
 ## 6. Cooldowns and shields
 
 Each attacker reserves a cooldown when joining, and the target claim's shield is reserved at activation. Normal session completion starts the configured post-raid restrictions at the end time. A departing attacker retains their initial cooldown reservation to prevent leaving/rejoining to bypass it. A raid ending during preparation does not impose an active-raid shield.
 
 Deadlines persist locally in `plugins/BetterRaids/raid-state.properties`; the attacker cooldown applies across worlds and the claim shield is keyed by provider, world and native claim identifier. Clean reload/shutdown ends sessions rather than resuming them. Unexpected shutdown retains conservative reservations through the original scheduled end plus the configured restriction. If storage fails, the engine stops rather than ignoring restrictions. This is not cross-server synchronization.
+
+## 7. History and rewards
+
+### Recorded raid history
+
+With `Raids.History.Enabled: true` (the default), each normally ended raid records its outcome and participant UUIDs in `plugins/BetterRaids/raid-history.dat`. This includes wins, no-winner outcomes, administrative cancellation, reload and a clean server/plugin stop. `History.MaxEntries` bounds storage to the latest N records (default 250, integer 1–10000); older records are discarded. The history does not store capture coordinates or resume ended sessions. A server crash can interrupt recording, so this is not a complete audit trail.
+
+- `/raid history [page]` shows your own recorded outcomes with `betterraids.raid.use`.
+- `/raid admin history [page]` shows all recorded outcomes with `betterraids.raid.admin`.
+
+Both show newest first, 10 records per page, and default to page 1. History is local to each server and separate from the cooldown/shield ledger. If a history write fails, history and rewards stop until a successful reload; the active raid engine continues. In contrast, a cooldown/shield storage failure stops the raid engine to prevent bypassing restrictions.
+
+### Command-based winner rewards
+
+Enable `Raids.Rewards.Enabled` and keep history enabled to run the configured console command list after an active raid outcome is recorded. The selected list is `Rewards.Attackers` for an attacker win, or `Rewards.Defenders` for a defender win. Both lists default to empty, and rewards are disabled by default. BetterRaids does not require Vault or implement an economy, item or loot distribution system.
+
+A winner qualifies only if they:
+
+- Are currently enrolled on the winning side and have not been eliminated.
+- Contributed at least one valid confirmed objective-presence sample during the active phase.
+- Remain eligible according to the live claim-provider membership check and are online when the reward is awarded.
+
+Unenrolled players, offline players, eliminated participants and those who never contributed a confirmed sample do not qualify. Preparation-only surrender/cancellation, invalid target, reload and all other no-winner outcomes never grant rewards.
+
+Each configured command runs once per eligible winner and is not retried on failure. An outcome must first be recorded successfully; a failed history write prevents payouts. The ordering prevents repeated payouts when an old history entry is read or the server restarts; commands themselves are not transactional, so a server interruption or failed command may leave some rewards undelivered.
+
+Use a console command without its leading slash; each command should contain at least one of the supported placeholders: `%player%` (validated username) and `%uuid%` (player UUID). For example, `tell %player% Raid won!` sends a winner message. Use only trusted commands and ensure the underlying plugin supports the server's scheduling model, including Folia where applicable. Console permissions and the safety of a command's effects are the administrator's responsibility.
 
 ## Example
 

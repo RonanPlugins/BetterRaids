@@ -14,6 +14,8 @@ import me.SuperRonanCraft.BetterRaids.raid.objective.ObjectiveZone;
 import me.SuperRonanCraft.BetterRaids.raid.combat.CombatLoss;
 import me.SuperRonanCraft.BetterRaids.raid.combat.CombatSnapshot;
 import me.SuperRonanCraft.BetterRaids.raid.combat.RaidCombatListener;
+import me.SuperRonanCraft.BetterRaids.raid.history.RaidHistory;
+import me.SuperRonanCraft.BetterRaids.raid.history.RaidResult;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.Command;
@@ -26,6 +28,9 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.BooleanSupplier;
@@ -50,6 +55,10 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
     private RaidSettings settings;
     private ClaimService binding;
     private RaidEngine engine;
+    private RaidHistory history;
+    private static final int HISTORY_PAGE_SIZE = 10;
+    private static final DateTimeFormatter HISTORY_DATE = DateTimeFormatter
+            .ofPattern("uuuu-MM-dd HH:mm 'UTC'", Locale.ROOT).withZone(ZoneOffset.UTC);
     private Runnable cancelTicker;
     private volatile boolean closed;
     private long nextValidation;
@@ -100,11 +109,16 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         settings = next;
         binding = claims.get();
         engine = null;
-        if (!next.enabled) return;
+        history = null;
         if (!next.valid()) {
             plugin.getLogger().warning("Invalid Raids settings; standalone raid commands disabled. See config.yml.");
             return;
         }
+        if (next.historyEnabled) {
+            try { history = new RaidHistory(plugin.getDataFolder().toPath().resolve("raid-history.dat"), next.historyMaxEntries); }
+            catch (IOException | RuntimeException error) { historyFailure(error); }
+        }
+        if (!next.enabled) return;
         try {
             engine = new RaidEngine(new RaidLedger(plugin.getDataFolder().toPath().resolve("raid-state.properties"), now()));
         } catch (IOException | RuntimeException error) {
@@ -116,7 +130,9 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         if (engine == null) return;
         try {
             for (RaidSession raid : engine.all()) {
-                engine.end(raid, now());
+                long endedAt = now();
+                engine.end(raid, endedAt);
+                recordResult(raid, notify ? RaidSession.End.RELOADED : RaidSession.End.SHUTDOWN, endedAt);
                 if (notify) scheduler.global(() -> ended(raid, RaidSession.End.RELOADED));
             }
         } catch (IOException | RuntimeException error) {
@@ -163,6 +179,10 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
             }
             if ("admin".equals(action)) {
                 if (!admin) { reply.send("Permission"); return; }
+                if (args.length >= 2 && args[1].equalsIgnoreCase("history")) {
+                    history(null, args, 2, reply);
+                    return;
+                }
                 if (engine == null) { reply.send("Disabled"); return; }
                 if (args.length == 2 && args[1].equalsIgnoreCase("list")) {
                     List<RaidSession> all = engine.all();
@@ -182,6 +202,10 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
             }
             if (actor == null) { reply.send("PlayerOnly"); return; }
             if (!use) { reply.send("Permission"); return; }
+            if ("history".equals(action)) {
+                history(actor.id, args, 1, reply);
+                return;
+            }
             if (!ready()) { reply.send("Disabled"); return; }
             long now = now();
             for (RaidSession raid : engine.all())
@@ -448,6 +472,7 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
             int attackers = 0, defenders = 0;
             boolean complete = samples != null;
             boolean leaderValidated = false;
+            Set<UUID> contributors = new LinkedHashSet<>();
             if (complete) {
                 for (Map.Entry<UUID, RaidObservation.Presence> entry : samples.entrySet()) {
                     RaidObservation.Presence presence = entry.getValue();
@@ -466,16 +491,22 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
                     }
                     if (attacker && engine.validAttacker(raid, current, actor.id)) {
                         attackers++;
+                        contributors.add(actor.id);
                         if (actor.id.equals(raid.leader.id)) leaderValidated = true;
                     }
-                    else if (!attacker && RaidTargetPolicy.defending(current)) defenders++;
+                    else if (!attacker && RaidTargetPolicy.defending(current)) {
+                        defenders++;
+                        contributors.add(actor.id);
+                    }
                 }
             }
             // Revalidate the leader and claim before any positive presence can affect an outcome.
             if (complete && (attackers > 0 || defenders > 0) && !leaderValidated
                     && !engine.validAttacker(raid, fresh(raid, raid.leader), raid.leader.id))
                 return RaidSession.End.INVALID_TARGET;
-            RaidSession.End result = engine.advanceObjective(raid, attackers, defenders, complete, now());
+            long observedAt = now();
+            if (complete && observedAt < raid.ends) raid.contributors.addAll(contributors);
+            RaidSession.End result = engine.advanceObjective(raid, attackers, defenders, complete, observedAt);
             if (result != null) return result;
         }
 
@@ -558,17 +589,104 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
     }
 
     private void finish(RaidSession raid, RaidSession.End reason) throws IOException {
-        engine.end(raid, now());
+        if (engine == null || engine.byId(raid.id) != raid) return;
+        long endedAt = now();
+        engine.end(raid, endedAt);
         publishCombat();
         raid.observation = null;
         bossBars.remove(raid.id);
+        // The essential ledger has committed and no live session can reward twice.
+        boolean recorded = recordResult(raid, reason, endedAt);
         ended(raid, reason);
+        if (recorded) rewardWinners(raid, winner(raid, reason));
+    }
+
+    private static RaidSession.Side winner(RaidSession raid, RaidSession.End reason) {
+        return raid.phase == RaidSession.Phase.ACTIVE ? reason.winner : RaidSession.Side.NONE;
     }
 
     private void ended(RaidSession raid, RaidSession.End reason) {
         broadcast(raid, "End." + reason.name(), "%claim%", raid.target.name(), "%id%", raid.id.toString());
-        if (raid.phase == RaidSession.Phase.ACTIVE && reason.winner != RaidSession.Side.NONE)
-            broadcast(raid, "Winner." + reason.winner.name(), "%claim%", raid.target.name(), "%id%", raid.id.toString());
+        RaidSession.Side winner = winner(raid, reason);
+        if (winner != RaidSession.Side.NONE)
+            broadcast(raid, "Winner." + winner.name(), "%claim%", raid.target.name(), "%id%", raid.id.toString());
+    }
+
+    private boolean recordResult(RaidSession raid, RaidSession.End reason, long endedAt) {
+        if (history == null) return false;
+        try {
+            String claim = raid.target.name().trim().isEmpty() ? raid.target.key().id() : raid.target.name();
+            return history.append(new RaidResult(raid.id, raid.leader.id, raid.knownParticipants.keySet(),
+                    claim, raid.target.key().provider().settingName(), raid.objective.mode(),
+                    raid.phase.name(), reason.name(), winner(raid, reason).name(),
+                    raid.startedAt, Math.max(raid.startedAt, endedAt)));
+        } catch (IOException | RuntimeException error) {
+            historyFailure(error);
+            return false;
+        }
+    }
+
+    private void historyFailure(Throwable error) {
+        history = null;
+        plugin.getLogger().log(Level.WARNING,
+                "Raid history unavailable; history and reward payouts disabled until reload. Standalone raids can continue.", error);
+    }
+
+    private void history(UUID viewer, String[] args, int offset, Reply reply) {
+        if (history == null) { reply.send("History.Disabled"); return; }
+        int page = 1;
+        if (args.length > offset + 1) { reply.send("History.Usage"); return; }
+        if (args.length == offset + 1) {
+            try { page = Integer.parseInt(args[offset]); }
+            catch (NumberFormatException error) { reply.send("History.Usage"); return; }
+            if (page < 1) { reply.send("History.Usage"); return; }
+        }
+        List<RaidResult> matching = new ArrayList<>();
+        for (RaidResult result : history.recent()) {
+            if (viewer == null || result.participants.contains(viewer)) matching.add(result);
+        }
+        if (matching.isEmpty()) { reply.send("History.Empty"); return; }
+        int total = (matching.size() + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE;
+        if (page > total) { reply.send("History.OutOfRange"); return; }
+        reply.send("History.Header", "%page%", String.valueOf(page), "%pages%", String.valueOf(total));
+        int start = (page - 1) * HISTORY_PAGE_SIZE;
+        for (int i = start; i < Math.min(matching.size(), start + HISTORY_PAGE_SIZE); i++) {
+            RaidResult result = matching.get(i);
+            reply.send("History.Row", "%date%", HISTORY_DATE.format(Instant.ofEpochMilli(result.endedAt)),
+                    "%claim%", result.claimName, "%winner%", result.winner, "%reason%", result.reason,
+                    "%id%", result.raidId.toString(), "%mode%", result.mode, "%provider%", result.provider);
+        }
+    }
+
+    /** Best-effort console commands, dispatched once after the durable outcome. Never retry a partial payout. */
+    private void rewardWinners(RaidSession raid, RaidSession.Side winner) {
+        if (winner == RaidSession.Side.NONE || !raid.settings.rewards.enabled() || closed) return;
+        boolean attackersWon = winner == RaidSession.Side.ATTACKERS;
+        for (RaidActor actor : (attackersWon ? raid.attackers : raid.defenders).values()) {
+            if (closed || !plugin.isEnabled() || engine == null) return;
+            if (!raid.rewardCandidate(actor.id) || Bukkit.getPlayer(actor.id) == null) continue;
+            // Optional reward checks must not fail the core raid engine on adapter changes.
+            try {
+                ClaimSnapshot current = fresh(raid, actor);
+                if (current == null || !RaidTargetPolicy.sameOwners(raid.target, current)) continue;
+                if (attackersWon ? !engine.validAttacker(raid, current, actor.id) : !RaidTargetPolicy.defending(current))
+                    continue;
+            } catch (RuntimeException | LinkageError error) {
+                plugin.getLogger().log(Level.WARNING,
+                        "Could not revalidate reward eligibility for raid " + raid.id + ", player " + actor.id, error);
+                continue;
+            }
+            for (String command : raid.settings.rewards.commands(attackersWon, actor.id, actor.name)) {
+                if (closed || !plugin.isEnabled() || engine == null) return;
+                try {
+                    if (!Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command))
+                        plugin.getLogger().warning("Reward command was not handled for raid " + raid.id + ", player " + actor.id);
+                } catch (RuntimeException | LinkageError error) {
+                    plugin.getLogger().log(Level.WARNING,
+                            "Reward command failed for raid " + raid.id + ", player " + actor.id + "; not retried.", error);
+                }
+            }
+        }
     }
 
     private void fail(Throwable error) {
@@ -625,13 +743,13 @@ public final class RaidRuntime implements CommandExecutor, TabCompleter {
         boolean use = sender instanceof Player && sender.hasPermission(USE), admin = sender.hasPermission(ADMIN);
         if (args.length == 1) {
             List<String> options = new ArrayList<>();
-            if (use) Collections.addAll(options, "help", "start", "invite", "accept", "decline", "defend", "status", "leave", "surrender");
+            if (use) Collections.addAll(options, "help", "start", "invite", "accept", "decline", "defend", "status", "history", "leave", "surrender");
             if (admin) Collections.addAll(options, "help", "admin", "reload");
             return matching(options, args[0]);
         }
         if (args.length == 2 && use && args[0].equalsIgnoreCase("invite")) return null; // Bukkit's player completion.
         if (args.length == 2 && admin && args[0].equalsIgnoreCase("admin"))
-            return matching(Arrays.asList("list", "cancel"), args[1]);
+            return matching(Arrays.asList("list", "history", "cancel"), args[1]);
         if (args.length == 3 && admin && args[0].equalsIgnoreCase("admin") && args[1].equalsIgnoreCase("cancel") && engine != null) {
             List<String> ids = new ArrayList<>();
             for (RaidSession raid : engine.all()) ids.add(raid.id.toString());

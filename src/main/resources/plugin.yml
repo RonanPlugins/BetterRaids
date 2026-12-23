@@ -20,10 +20,10 @@ commands:
 
 permissions:
   betterraids.raid.use:
-    description: Start, join, and defend raids.
+    description: Start, join, defend raids, and view your own raid history.
     default: op
   betterraids.raid.admin:
-    description: Reload BetterRaids and manage active raids.
+    description: Reload BetterRaids, manage active raids, and view raid history.
     default: op
   betterrtp.raids.near:
     description: Use /rtp near.

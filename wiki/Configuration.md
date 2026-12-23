@@ -42,6 +42,13 @@ Raids:
     ProtectNonParticipants: true
     DeathLimit: 0
     CountDisconnectAsDeath: false
+  History:
+    Enabled: true
+    MaxEntries: 250
+  Rewards:
+    Enabled: false
+    Attackers: []
+    Defenders: []
   Blacklist: []
 ```
 
@@ -65,6 +72,11 @@ Raids:
 | `Combat.ProtectNonParticipants` | true | Deny direct/player-shot damage between enrolled participants and non-participants inside the relevant active zone. |
 | `Combat.DeathLimit` | 0 | Deaths per enrolled player per raid; integer 0–50. Zero is unlimited. A death from any cause inside the active objective zone counts. |
 | `Combat.CountDisconnectAsDeath` | false | With a positive DeathLimit, count a living participant's disconnect inside the active objective zone as one death. Cannot distinguish deliberate quits from connection loss. |
+| `History.Enabled` | true | Record ended raids and participant UUIDs in bounded local history, including cancellation and clean shutdown. Required for reward commands. |
+| `History.MaxEntries` | 250 | Maximum retained outcome records; integer 1–10000. Older records are trimmed. |
+| `Rewards.Enabled` | false | Enable optional command rewards for verified, participating, online winners of recorded active raid outcomes; requires History.Enabled. |
+| `Rewards.Attackers` | [] | List of console command strings to run once each per eligible winning attacker. No leading slash; use `%player%` or `%uuid%`. At most 20 templates per side, 1,024 characters each; no control characters or unknown placeholder tokens. Empty list grants nothing. |
+| `Rewards.Defenders` | [] | List of console command strings to run once each per eligible winning defender. Same rules as attacker commands. |
 | `Blacklist` | [] | Case-insensitive provider:claim identifiers. Separate from Base.Blacklist. |
 
 Times are seconds; distances are blocks. Invalid settings or unknown objective modes disable standalone raids instead of silently running unexpected rules. Capture point is fixed at the player's declaration position; no physical blocks are created. See [Raid mechanics](Raid-Mechanics) for sampling and win conditions. Existing claims, other protection plugins and PvP configuration are never modified. Combat rules are disabled by default; enabling them only adds restrictions to allowed damage, never removes restrictions. See [Raid mechanics](Raid-Mechanics) for exact damage coverage, elimination and disconnect behavior.
@@ -94,12 +106,21 @@ Raids:
     ProtectNonParticipants: true
     DeathLimit: 3
     CountDisconnectAsDeath: false
+  History:
+    Enabled: true
+    MaxEntries: 100
+  Rewards:
+    Enabled: true
+    Attackers:
+      - 'tell %player% Raid won!'
+    Defenders:
+      - 'tell %player% Claim defended!'
   Blacklist:
     - 'WorldGuard:spawn'
     - 'WorldGuard:market'
 ```
 
-In this example, participants have three lives while the raid is active. Disconnects do not consume lives, and normal server/protection PvP rules still apply. Only blacklist identifiers from the selected provider are matched. Consult [Claim providers](Claim-Providers) for examples. Cooldowns and shields are stored locally in `raid-state.properties`, not in claim data. Do not edit the ledger while the plugin runs.
+In this example, participants have three lives while the raid is active. Disconnects do not consume lives, and normal server/protection PvP rules still apply. History keeps the latest 100 ended raids, and example reward commands send a message to eligible winners. Replace the sample commands with trusted, compatible commands only if you want actual rewards. Only blacklist identifiers from the selected provider are matched. Consult [Claim providers](Claim-Providers) for examples. Cooldowns and shields are stored locally in `raid-state.properties`, not in claim data. Do not edit the ledger while the plugin runs. History is a separate local file (`raid-history.dat`); a history write failure disables history and reward commands until reload, without disabling gameplay. See [Raid mechanics](Raid-Mechanics) for winner eligibility, storage and execution rules.
 
 ## Optional BetterRTP features
 

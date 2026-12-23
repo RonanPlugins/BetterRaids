@@ -82,7 +82,10 @@ Its command layer captures player locations on the player scheduler, reads nativ
 claim APIs on the global scheduler, and serializes session transitions. It records
 owner identity and the declaration anchor, revalidates roles before activation and
 periodically rechecks the target. The deadline ledger contains only cooldown/shield
-deadlines, never native provider records or mutable claim settings. No provider
+deadlines, never native provider records or mutable claim settings. Optional bounded
+raid history stores ended outcomes and participant UUIDs separately; command rewards
+revalidate winning participants against the provider before dispatch, never grant
+native protection exceptions. No provider
 adapter may grant raid permissions in this phase. The non-destructive capture point
 objective uses confirmed player presence and never changes claim data. Optional raid combat rules consume immutable raid-zone and
 roster snapshots to restrict existing player damage and track lives; they neither

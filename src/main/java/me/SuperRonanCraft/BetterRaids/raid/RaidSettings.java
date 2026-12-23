@@ -4,6 +4,7 @@ import me.SuperRonanCraft.BetterRaids.claims.ClaimSnapshot;
 import me.SuperRonanCraft.BetterRaids.raid.objective.RaidObjectives;
 import me.SuperRonanCraft.BetterRaids.raid.objective.RaidObjective;
 import me.SuperRonanCraft.BetterRaids.raid.objective.ObjectivePoint;
+import me.SuperRonanCraft.BetterRaids.raid.rewards.RaidRewards;
 import org.bukkit.configuration.file.FileConfiguration;
 import java.util.Collections;
 import java.util.HashSet;
@@ -15,6 +16,9 @@ public final class RaidSettings {
     final boolean enabled, requireOnlineDefenders, bossBar;
     final boolean combatEnabled, friendlyFire, protectNonParticipants, countDisconnectAsDeath;
     final int deathLimit;
+    final boolean historyEnabled;
+    final int historyMaxEntries;
+    final RaidRewards rewards;
     private final RaidObjectives.Configured objective;
     final int preparation, duration, maxAttackers, cooldown, shield, startDistance;
     private final Set<String> blacklist;
@@ -26,8 +30,9 @@ public final class RaidSettings {
                 && booleanOrMissing(config, "Combat.Enabled")
                 && booleanOrMissing(config, "Combat.FriendlyFire")
                 && booleanOrMissing(config, "Combat.ProtectNonParticipants")
-                && booleanOrMissing(config, "Combat.CountDisconnectAsDeath");
-        for (String key : new String[]{"PreparationTime", "Duration", "MaxAttackers", "Cooldown", "ShieldDuration", "StartDistance", "Combat.DeathLimit"}) {
+                && booleanOrMissing(config, "Combat.CountDisconnectAsDeath")
+                && booleanOrMissing(config, "History.Enabled");
+        for (String key : new String[]{"PreparationTime", "Duration", "MaxAttackers", "Cooldown", "ShieldDuration", "StartDistance", "Combat.DeathLimit", "History.MaxEntries"}) {
             Object value = config.get("Raids." + key);
             if (value != null && !(value instanceof Integer)) types = false;
         }
@@ -38,6 +43,7 @@ public final class RaidSettings {
         }
         if (config.get("Raids") != null && !config.isConfigurationSection("Raids")) types = false;
         if (config.get("Raids.Combat") != null && !config.isConfigurationSection("Raids.Combat")) types = false;
+        if (config.get("Raids.History") != null && !config.isConfigurationSection("Raids.History")) types = false;
         enabled = config.getBoolean("Raids.Enabled", true);
         bossBar = config.getBoolean("Raids.BossBar", true);
         combatEnabled = config.getBoolean("Raids.Combat.Enabled", false);
@@ -45,6 +51,12 @@ public final class RaidSettings {
         protectNonParticipants = config.getBoolean("Raids.Combat.ProtectNonParticipants", true);
         deathLimit = config.getInt("Raids.Combat.DeathLimit", 0);
         countDisconnectAsDeath = config.getBoolean("Raids.Combat.CountDisconnectAsDeath", false);
+        historyEnabled = config.getBoolean("Raids.History.Enabled", true);
+        historyMaxEntries = config.getInt("Raids.History.MaxEntries", 250);
+        RaidRewards configuredRewards = null;
+        try { configuredRewards = RaidRewards.configure(config::get, config::isConfigurationSection); }
+        catch (IllegalArgumentException invalidRewards) { types = false; }
+        rewards = configuredRewards;
         preparation = config.getInt("Raids.PreparationTime", 60);
         duration = config.getInt("Raids.Duration", 900);
         RaidObjectives.Configured configured = null;
@@ -67,7 +79,9 @@ public final class RaidSettings {
         return validTypes && preparation >= 1 && preparation <= 3600 && duration >= 1 && duration <= 86400
                 && maxAttackers >= 1 && maxAttackers <= 50 && cooldown >= 0 && cooldown <= 2592000
                 && shield >= 0 && shield <= 2592000 && startDistance >= 1 && startDistance <= 256
-                && objective != null && deathLimit >= 0 && deathLimit <= 50;
+                && objective != null && deathLimit >= 0 && deathLimit <= 50
+                && historyMaxEntries >= 1 && historyMaxEntries <= 10000
+                && rewards != null && (!rewards.enabled() || historyEnabled);
     }
 
     RaidObjective objective(RaidAnchor anchor) {

@@ -14,11 +14,13 @@ Use `/raid help` for the in-game reference. The player commands require `betterr
 | `/raid status` | See your raid's ID, target, phase, remaining time, team counts, objective point coordinates, mode instructions and objective progress; personal death count/remaining lives when limited lives are enabled. |
 | `/raid leave` | Leave your team. The leader leaving ends the raid. A departed attacker's original cooldown reservation continues. |
 | `/raid surrender` | Attacking leader or enrolled verified claim owner: surrender the raid. If active, the opposing side wins. |
+| `/raid history [page]` | View your own recorded raid outcomes (10 per page, newest first; requires history enabled). |
 | `/raid admin list` | List current raids and IDs, including status. |
+| `/raid admin history [page]` | View all recorded raid outcomes (10 per page, newest first; requires history enabled). |
 | `/raid admin cancel <id>` | Cancel a raid without declaring a winner. |
 | `/raid reload` | Reload config, language, claim provider, and integration; ends existing raids without a winner. |
 
-Tab completion is permission-aware; attacker-name completion uses server player completion, and raid IDs are available for administrative cancellation. `/raid defend` uses the actual ID shared in the declaration announcement. Players can view their own raid status and cannot use admin operations without the admin permission.
+Tab completion is permission-aware; attacker-name completion uses server player completion, and raid IDs are available for administrative cancellation. `/raid defend` uses the actual ID shared in the declaration announcement. Players can view their own raid status and recorded history, but cannot use admin operations or see other players' history independently without the admin permission. History pages default to page 1 and do not expose capture coordinates.
 
 ### Example session
 
