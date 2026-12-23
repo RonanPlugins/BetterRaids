@@ -1,6 +1,9 @@
 package me.SuperRonanCraft.BetterRaids.raid;
 
 import me.SuperRonanCraft.BetterRaids.claims.ClaimSnapshot;
+import me.SuperRonanCraft.BetterRaids.raid.objective.RaidObjectives;
+import me.SuperRonanCraft.BetterRaids.raid.objective.RaidObjective;
+import me.SuperRonanCraft.BetterRaids.raid.objective.ObjectivePoint;
 import org.bukkit.configuration.file.FileConfiguration;
 import java.util.Collections;
 import java.util.HashSet;
@@ -9,13 +12,15 @@ import java.util.Set;
 
 /** Seconds for time settings, horizontal blocks for the start distance. */
 public final class RaidSettings {
-    final boolean enabled, requireOnlineDefenders;
+    final boolean enabled, requireOnlineDefenders, bossBar;
+    private final RaidObjectives.Configured objective;
     final int preparation, duration, maxAttackers, cooldown, shield, startDistance;
     private final Set<String> blacklist;
     private final boolean validTypes;
 
     public RaidSettings(FileConfiguration config) {
-        boolean types = booleanOrMissing(config, "Enabled") && booleanOrMissing(config, "RequireOnlineDefenders");
+        boolean types = booleanOrMissing(config, "Enabled") && booleanOrMissing(config, "RequireOnlineDefenders")
+                && booleanOrMissing(config, "BossBar");
         for (String key : new String[]{"PreparationTime", "Duration", "MaxAttackers", "Cooldown", "ShieldDuration", "StartDistance"}) {
             Object value = config.get("Raids." + key);
             if (value != null && !(value instanceof Integer)) types = false;
@@ -25,10 +30,16 @@ public final class RaidSettings {
             if (!(list instanceof java.util.List)) types = false;
             else for (Object value : (java.util.List<?>) list) if (!(value instanceof String)) types = false;
         }
-        validTypes = types;
+        if (config.get("Raids") != null && !config.isConfigurationSection("Raids")) types = false;
         enabled = config.getBoolean("Raids.Enabled", true);
+        bossBar = config.getBoolean("Raids.BossBar", true);
         preparation = config.getInt("Raids.PreparationTime", 60);
         duration = config.getInt("Raids.Duration", 900);
+        RaidObjectives.Configured configured = null;
+        try { configured = RaidObjectives.configure(config::get, config::isConfigurationSection, duration); }
+        catch (IllegalArgumentException invalidObjective) { types = false; }
+        objective = configured;
+        validTypes = types;
         maxAttackers = config.getInt("Raids.MaxAttackers", 5);
         cooldown = config.getInt("Raids.Cooldown", 3600);
         shield = config.getInt("Raids.ShieldDuration", 86400);
@@ -43,7 +54,12 @@ public final class RaidSettings {
     boolean valid() {
         return validTypes && preparation >= 1 && preparation <= 3600 && duration >= 1 && duration <= 86400
                 && maxAttackers >= 1 && maxAttackers <= 50 && cooldown >= 0 && cooldown <= 2592000
-                && shield >= 0 && shield <= 2592000 && startDistance >= 1 && startDistance <= 256;
+                && shield >= 0 && shield <= 2592000 && startDistance >= 1 && startDistance <= 256
+                && objective != null;
+    }
+
+    RaidObjective objective(RaidAnchor anchor) {
+        return objective.create(new ObjectivePoint(anchor.world, anchor.x, anchor.y, anchor.z));
     }
 
     private static boolean booleanOrMissing(FileConfiguration config, String key) {

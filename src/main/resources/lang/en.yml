@@ -49,6 +49,7 @@ Raid:
     AdminHelp: '&e/raid admin list &7| &e/raid admin cancel <id> &7| &e/raid reload'
     Permission: '&cYou do not have permission.'
     PlayerOnly: '&cOnly players can use this command.'
+    NotEligible: '&cYou must be alive in survival or adventure mode to declare a raid.'
     Disabled: '&cStandalone raids are currently unavailable.'
     Reloaded: '&aBetterRaids reloaded.'
     ReloadedDisabled: '&eBetterRaids reloaded; standalone raids are unavailable.'
@@ -80,8 +81,30 @@ Raid:
     NO_DEFENDER: '&cAn eligible defender must be online.'
     NOT_DEFENDER: '&cYou must be a verified owner or member to defend this claim.'
     NOT_OWNER: '&cOnly the attacking leader or an enrolled claim owner can surrender.'
+    Objective:
+      Mode:
+        CAPTURE_POINT:
+          Point: '&eCapture point: &f%world% %x%, %y%, %z% &7(radius %radius%, vertical ±%vertical% blocks)'
+          Instructions: '&7Attackers: control the point for %required%s uncontested. Defenders: contest the point until time expires.'
+      Progress: '&eObjective: &f%status% &7| &f%progress%/%required%s captured'
+      Status:
+        WAITING: 'Waiting'
+        INCOMPLETE: 'Awaiting player checks'
+        CAPTURING: 'Capturing'
+        CONTESTED: 'Contested'
+        DEFENDED: 'Defended'
+        CAPTURED: 'Captured'
+    BossBar:
+      Preparing: '&e%claim% &7| &fPreparation: %seconds%s'
+      Active: '&e%claim% &7| &f%status% %progress%/%required%s &7| &f%seconds%s left'
+    Winner:
+      ATTACKERS: '&cThe attackers won the raid against %claim%!'
+      DEFENDERS: '&aThe defenders won the raid against %claim%!'
     End:
-      EXPIRED: '&7The raid against %claim% has ended.'
+      OBJECTIVE_ATTACKERS_WON: '&eThe attackers completed the raid objective at %claim%.'
+      OBJECTIVE_DEFENDERS_WON: '&eThe defenders completed the raid objective at %claim%.'
+      DEFENDED: '&eTime ran out before the capture point at %claim% was captured.'
+      EXPIRED: '&7The raid against %claim% expired before activation.'
       SURRENDERED: '&eThe attackers surrendered the raid against %claim%.'
       DEFENDER_SURRENDERED: '&eThe defending owner surrendered the raid against %claim%.'
       CANCELLED: '&eThe raid against %claim% was cancelled.'
